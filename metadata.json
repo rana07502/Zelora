@@ -1,0 +1,6 @@
+{
+  "name": "Meridian Global Exchange",
+  "description": "Worldwide curated marketplace with multi-currency checkout, saved payment cards, global shipping tracking, vendor storefronts, recommendations, and verified reviews.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

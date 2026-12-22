@@ -1,0 +1,788 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDocs,
+  increment,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { Globe, Lock, Minus, Plus, Star, ThumbsUp, Truck, X } from 'lucide-react';
+import { INITIAL_REVIEWS } from '../data/catalogSeed';
+import { estimateGlobalShippingUsdCents, formatMoneyFromUsdCents } from '../lib/currency';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { computeRecommendations } from '../lib/recommendations';
+import type {
+  CartItem,
+  CurrencyCode,
+  OrderRecord,
+  Product,
+  ProductPhoto,
+  ProductReview,
+  ProductVariation,
+} from '../types/marketplace';
+import { useMarketplaceAuth } from './FirebaseProvider';
+import { ProductVisual } from './ProductVisual';
+
+interface ProductDetailModalProps {
+  product: Product;
+  currency: CurrencyCode;
+  destinationCountry: string;
+  allProducts: Product[];
+  viewedProductIds: string[];
+  cartItems: CartItem[];
+  onClose: () => void;
+  onSelectProduct: (product: Product) => void;
+  onAddToCart: (product: Product, quantity: number, variation?: ProductVariation) => void;
+  onBuyNow: (product: Product, quantity: number, variation?: ProductVariation) => void;
+  onMessageSeller?: (product: Product) => void;
+}
+
+export function ProductDetailModal({
+  product,
+  currency,
+  destinationCountry,
+  allProducts,
+  viewedProductIds,
+  cartItems,
+  onClose,
+  onSelectProduct,
+  onAddToCart,
+  onBuyNow,
+  onMessageSeller,
+}: ProductDetailModalProps) {
+  const { firebaseUser, signInWithGoogle } = useMarketplaceAuth();
+  const [quantity, setQuantity] = useState(1);
+  const [liveReviews, setLiveReviews] = useState<ProductReview[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [extraPhotoUrls, setExtraPhotoUrls] = useState<string[]>([]);
+  const [variations, setVariations] = useState<ProductVariation[]>([]);
+  const [selectedVariationId, setSelectedVariationId] = useState<string | null>(null);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+
+  // Review composer
+  const [rating, setRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  const [qualifyingOrderId, setQualifyingOrderId] = useState<string | null>(null);
+  const [checkingPurchase, setCheckingPurchase] = useState(false);
+
+  useEffect(() => {
+    setQuantity(1);
+    setReviewNotice(null);
+    setActivePhotoIndex(0);
+    setExtraPhotoUrls([]);
+    setVariations([]);
+    setSelectedVariationId(null);
+  }, [product.id, product.imageUrl]);
+
+  useEffect(() => {
+    if (!product.persistedInFirestore) return;
+    let active = true;
+    const loadPhotosAndVariations = async () => {
+      try {
+        const [photosSnap, varsSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, `products/${product.id}/photos`),
+              orderBy('order', 'asc'),
+              limit(4)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, `products/${product.id}/variations`),
+              orderBy('order', 'asc'),
+              limit(25)
+            )
+          ),
+        ]);
+        if (!active) return;
+
+        if (!photosSnap.empty) {
+          const fetchedUrls = photosSnap.docs
+            .map((d) => (d.data() as Omit<ProductPhoto, 'id'>).url)
+            .filter((u): u is string => typeof u === 'string' && u.length > 0);
+          setExtraPhotoUrls(fetchedUrls);
+        }
+
+        if (!varsSnap.empty) {
+          const loadedVars: ProductVariation[] = varsSnap.docs.map((d) => ({
+            ...(d.data() as Omit<ProductVariation, 'id'>),
+            id: d.id,
+          }));
+          setVariations(loadedVars);
+          const firstInStock = loadedVars.find((v) => v.stock > 0) || loadedVars[0];
+          setSelectedVariationId(firstInStock.id);
+        }
+      } catch (err) {
+        console.warn('Product photos/variations fetch fallback:', err);
+      }
+    };
+    void loadPhotosAndVariations();
+    return () => {
+      active = false;
+    };
+  }, [product.id, product.imageUrl, product.persistedInFirestore]);
+
+  const selectedVariation = useMemo(
+    () => variations.find((v) => v.id === selectedVariationId) || null,
+    [variations, selectedVariationId]
+  );
+
+  const galleryUrls = useMemo(() => {
+    const varPhotos = variations
+      .map((v) => v.imageUrl)
+      .filter((u): u is string => typeof u === 'string' && u.length > 0);
+    return Array.from(
+      new Set([
+        ...(product.imageUrl ? [product.imageUrl] : []),
+        ...extraPhotoUrls,
+        ...varPhotos,
+      ])
+    );
+  }, [product.imageUrl, extraPhotoUrls, variations]);
+
+  const activePriceUsdCents = selectedVariation
+    ? selectedVariation.priceUsdCents
+    : product.priceUsdCents;
+  const activeStock = selectedVariation ? selectedVariation.stock : product.stock;
+
+  const handleSelectVariation = (variation: ProductVariation) => {
+    setSelectedVariationId(variation.id);
+    setQuantity((q) => Math.min(q, Math.max(1, variation.stock)));
+    if (variation.imageUrl) {
+      const idx = galleryUrls.indexOf(variation.imageUrl);
+      if (idx >= 0) {
+        setActivePhotoIndex(idx);
+      }
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const loadReviews = async () => {
+      setReviewsLoading(true);
+      try {
+        const q = query(
+          collection(db, `products/${product.id}/reviews`),
+          orderBy('createdAt', 'desc'),
+          limit(30)
+        );
+        const snap = await getDocs(q);
+        if (!active) return;
+        setLiveReviews(
+          snap.docs.map((d) => ({
+            ...(d.data() as Omit<ProductReview, 'id'>),
+            id: d.id,
+          }))
+        );
+      } catch (err) {
+        console.warn('Reviews fetch fallback:', err);
+      } finally {
+        if (active) setReviewsLoading(false);
+      }
+    };
+    void loadReviews();
+    return () => {
+      active = false;
+    };
+  }, [product.id]);
+
+  useEffect(() => {
+    if (!firebaseUser) {
+      setQualifyingOrderId(null);
+      setCheckingPurchase(false);
+      return;
+    }
+    let active = true;
+    setCheckingPurchase(true);
+    const loadPurchaseStatus = async () => {
+      try {
+        const ordersSnap = await getDocs(
+          query(
+            collection(db, 'orders'),
+            where('buyerId', '==', firebaseUser.uid),
+            limit(25)
+          )
+        );
+        if (!active) return;
+        const orders = ordersSnap.docs
+          .map((d) => ({ ...(d.data() as Omit<OrderRecord, 'id'>), id: d.id }))
+          .filter((o) => o.status !== 'cancelled' && o.items.length > 0);
+        const matchingItemOrder = orders.find((o) =>
+          o.items.some((item) => item.productId === product.id)
+        );
+        setQualifyingOrderId(matchingItemOrder?.id || orders[0]?.id || null);
+      } catch (err) {
+        console.warn('Purchase eligibility check failed:', err);
+        if (active) setQualifyingOrderId(null);
+      } finally {
+        if (active) setCheckingPurchase(false);
+      }
+    };
+    void loadPurchaseStatus();
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser, product.id]);
+
+  const combinedReviews = useMemo(() => {
+    const seed = INITIAL_REVIEWS[product.id] || [];
+    return [...liveReviews, ...seed];
+  }, [liveReviews, product.id]);
+
+  const avgRating = useMemo(() => {
+    if (combinedReviews.length === 0) return product.ratingAvg;
+    const sum = combinedReviews.reduce((acc, r) => acc + r.rating, 0);
+    return sum / combinedReviews.length;
+  }, [combinedReviews, product.ratingAvg]);
+
+  const shippingPreview = useMemo(
+    () =>
+      estimateGlobalShippingUsdCents(
+        destinationCountry,
+        product.shippingWeightKg * quantity,
+        activePriceUsdCents * quantity
+      ),
+    [destinationCountry, product.shippingWeightKg, activePriceUsdCents, quantity]
+  );
+
+  const pairedRecommendations = useMemo(
+    () =>
+      computeRecommendations({
+        allProducts,
+        viewedProductIds,
+        cartItems,
+        currency,
+        activeProductId: product.id,
+        limit: 3,
+      }),
+    [allProducts, viewedProductIds, cartItems, currency, product.id]
+  );
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser) {
+      await signInWithGoogle();
+      return;
+    }
+    if (!qualifyingOrderId) {
+      setReviewNotice('Only buyers who have purchased an item from our store can publish a review.');
+      return;
+    }
+    if (!product.persistedInFirestore) {
+      setReviewNotice(
+        'This curated preview item has not been published to the live catalog database yet. Once published by a vendor or admin, live reviews will sync here.'
+      );
+      return;
+    }
+    if (reviewTitle.trim().length < 2 || reviewComment.trim().length < 5) {
+      setReviewNotice('Please include a short headline and at least 5 characters in your review.');
+      return;
+    }
+
+    setSubmittingReview(true);
+    setReviewNotice(null);
+    const reviewsPath = `products/${product.id}/reviews`;
+    try {
+      const payload = {
+        productId: product.id,
+        authorId: firebaseUser.uid,
+        authorName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Verified Buyer',
+        rating,
+        title: reviewTitle.trim().slice(0, 120),
+        comment: reviewComment.trim().slice(0, 1000),
+        verifiedPurchase: true,
+        helpfulCount: 0,
+        orderId: qualifyingOrderId,
+        createdAt: serverTimestamp(),
+      };
+      const docRef = await addDoc(collection(db, reviewsPath), payload);
+      setLiveReviews((prev) => [
+        {
+          ...payload,
+          id: docRef.id,
+          createdAtIso: new Date().toISOString().slice(0, 10),
+        },
+        ...prev,
+      ]);
+      setReviewTitle('');
+      setReviewComment('');
+      setRating(5);
+      setReviewNotice('Thank you—your review has been published.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, reviewsPath);
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const handleHelpful = async (review: ProductReview) => {
+    if (!firebaseUser || !product.persistedInFirestore || review.id.startsWith('rev-seed-')) return;
+    const path = `products/${product.id}/reviews/${review.id}`;
+    try {
+      await updateDoc(doc(db, path), {
+        helpfulCount: increment(1),
+      });
+      setLiveReviews((prev) =>
+        prev.map((r) => (r.id === review.id ? { ...r, helpfulCount: r.helpfulCount + 1 } : r))
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-8 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label={product.title}
+    >
+      <div className="bg-[#121933] border border-white/10 rounded-t-3xl sm:rounded-3xl w-full max-w-5xl max-h-[94dvh] sm:max-h-[92vh] overflow-y-auto pb-[env(safe-area-inset-bottom)] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.85)]">
+        <div className="sticky top-0 z-10 bg-[#121933]/95 backdrop-blur-md border-b border-white/10 px-5 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-4">
+          <div className="text-xs text-[#B8B5AE] flex items-center gap-2 truncate">
+            <span>{product.category}</span>
+            <span aria-hidden="true">/</span>
+            <span>{product.vendorName}</span>
+            <span aria-hidden="true">/</span>
+            <span className="text-[#F5F3EE] font-medium truncate">{product.title}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#B8B5AE] hover:text-[#F5F3EE] rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+            aria-label="Close product details"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Contiguous Product Module */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-6 md:p-8">
+          <div className="lg:col-span-7">
+            <div className="aspect-[4/3] w-full bg-[#0B1020] rounded-2xl overflow-hidden border border-white/10">
+              <ProductVisual
+                imageUrl={galleryUrls[activePhotoIndex] || product.imageUrl}
+                visualVariant={product.visualVariant}
+                title={product.title}
+                category={product.category}
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            {galleryUrls.length > 1 && (
+              <div className="mt-3 flex items-center gap-2.5 overflow-x-auto pb-1">
+                {galleryUrls.map((url, idx) => (
+                  <button
+                    key={`${product.id}-photo-${idx}`}
+                    type="button"
+                    onClick={() => setActivePhotoIndex(idx)}
+                    className={`w-20 h-16 shrink-0 rounded-xl overflow-hidden bg-[#0B1020] border transition-all cursor-pointer ${
+                      idx === activePhotoIndex
+                        ? 'border-[#6EE7B7] ring-1 ring-[#6EE7B7]'
+                        : 'border-white/15 opacity-75 hover:opacity-100'
+                    }`}
+                    aria-label={`View photo ${idx + 1} of ${product.title}`}
+                  >
+                    <img
+                      src={url}
+                      alt={`${product.title} view ${idx + 1}`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-3 gap-4 text-sm">
+              <div>
+                <p className="text-xs text-[#B8B5AE]">Dispatch Origin</p>
+                <p className="mt-1 font-medium text-[#F5F3EE]">
+                  {product.originCity}, {product.originCountry}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-[#B8B5AE]">Parcel Weight</p>
+                <p className="mt-1 font-medium text-[#F5F3EE] tabular-nums">
+                  {product.shippingWeightKg.toFixed(1)} kg
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-[#B8B5AE]">Availability</p>
+                <p className="mt-1 font-medium text-[#F5F3EE] tabular-nums">
+                  {activeStock > 0 ? `${activeStock} in stock` : 'Out of stock'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 flex flex-col justify-between">
+            <div>
+              <p className="text-xs tracking-[0.12em] uppercase text-[#86EFAC]">
+                {product.vendorName} · {product.originCountry}
+              </p>
+              <h2 className="mt-2 text-2xl md:text-3xl font-semibold text-[#F5F3EE] leading-tight">
+                {product.title}
+              </h2>
+
+              <div className="mt-3 flex items-center gap-3 text-sm">
+                <div className="flex items-center gap-1 text-[#F5F3EE]">
+                  <Star className="w-4 h-4 fill-[#6EE7B7] text-[#6EE7B7]" />
+                  <span className="font-semibold tabular-nums">{avgRating.toFixed(1)}</span>
+                </div>
+                <span className="text-[#8E8B84]">·</span>
+                <span className="text-[#B8B5AE] tabular-nums">
+                  {combinedReviews.length} verified reviews
+                </span>
+              </div>
+
+              <div className="mt-5 pb-5 border-b border-white/10">
+                <p className="text-2xl font-semibold text-[#F5F3EE] font-mono-data">
+                  {formatMoneyFromUsdCents(activePriceUsdCents, currency)}
+                </p>
+                {currency !== 'USD' && (
+                  <p className="mt-1 text-xs text-[#B8B5AE] tabular-nums">
+                    Settlement equivalent: {formatMoneyFromUsdCents(activePriceUsdCents, 'USD')} USD
+                  </p>
+                )}
+              </div>
+
+              {variations.length > 0 && (
+                <div className="mt-5 pb-5 border-b border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#B8B5AE]">
+                      Selected Option:{' '}
+                      <strong className="text-[#F5F3EE]">
+                        {selectedVariation?.label || 'Choose an option'}
+                      </strong>
+                    </span>
+                    <span className="text-[#86EFAC] tabular-nums">
+                      {variations.length} {variations.length === 1 ? 'option' : 'options'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                    {variations.map((variation) => {
+                      const isSelected = variation.id === selectedVariation?.id;
+                      return (
+                        <button
+                          key={variation.id}
+                          type="button"
+                          onClick={() => handleSelectVariation(variation)}
+                          className={`p-2 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-[#6EE7B7] bg-[#6EE7B7]/15'
+                              : 'border-white/15 bg-[#0B1020] hover:border-[#6EE7B7]/50'
+                          } ${variation.stock === 0 ? 'opacity-55' : ''}`}
+                        >
+                          {variation.imageUrl && (
+                            <img
+                              src={variation.imageUrl}
+                              alt={variation.label}
+                              referrerPolicy="no-referrer"
+                              className="w-9 h-9 rounded-lg object-cover shrink-0 border border-white/10"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-[#F5F3EE] truncate">
+                              {variation.label}
+                            </p>
+                            <p className="text-[11px] font-mono-data text-[#B8B5AE] truncate">
+                              {variation.stock === 0
+                                ? 'Sold out'
+                                : formatMoneyFromUsdCents(variation.priceUsdCents, currency)}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <p className="mt-5 text-[15px] leading-relaxed text-[#D8D4CC]">
+                {product.description}
+              </p>
+
+              {product.specs && product.specs.length > 0 && (
+                <div className="mt-5">
+                  <h3 className="text-xs tracking-[0.12em] uppercase text-[#86EFAC] mb-2.5">
+                    Specifications
+                  </h3>
+                  <dl className="bg-[#0B1020] border border-white/10 rounded-xl divide-y divide-white/10 overflow-hidden">
+                    {product.specs.map((spec, index) => (
+                      <div
+                        key={`${spec.label}-${index}`}
+                        className="flex items-start justify-between gap-4 px-3.5 py-2.5 text-xs"
+                      >
+                        <dt className="text-[#B8B5AE] shrink-0 max-w-[44%]">{spec.label}</dt>
+                        <dd className="text-[#F5F3EE] font-medium text-right tabular-nums break-words">
+                          {spec.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+
+              {/* Shipping Estimator */}
+              <div className="mt-6 p-4 bg-[#0B1020] border border-white/10 rounded-xl text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 font-medium text-[#F5F3EE]">
+                    <Globe className="w-4 h-4 text-[#86EFAC]" />
+                    To {destinationCountry}
+                  </span>
+                  <span className="font-mono-data font-medium text-[#F5F3EE]">
+                    {shippingPreview.freeShippingApplied
+                      ? 'Complimentary'
+                      : formatMoneyFromUsdCents(shippingPreview.shippingUsdCents, currency)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-center gap-2 text-xs text-[#B8B5AE]">
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>
+                    {shippingPreview.carrier} · Delivery in {shippingPreview.etaLabel}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-white/10">
+              <div className="flex items-center gap-4">
+                <div className="flex items-center border border-white/15 bg-[#0B1020] rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#F5F3EE] hover:bg-white/5 transition-colors cursor-pointer"
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="w-10 text-center text-sm font-medium tabular-nums text-[#F5F3EE]">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.min(Math.max(1, activeStock), q + 1))}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#F5F3EE] hover:bg-white/5 transition-colors cursor-pointer"
+                    aria-label="Increase quantity"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={activeStock === 0}
+                  onClick={() => {
+                    onAddToCart(product, quantity, selectedVariation || undefined);
+                    onClose();
+                  }}
+                  className="flex-1 py-3 px-5 min-h-[44px] bg-[#0B1020] border border-white/15 text-[#F5F3EE] text-sm font-medium rounded-xl hover:border-[#6EE7B7] disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {activeStock === 0 ? 'Sold Out' : 'Add to Bag'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={activeStock === 0}
+                onClick={() => onBuyNow(product, quantity, selectedVariation || undefined)}
+                className="mt-3 w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] disabled:opacity-40 transition-all cursor-pointer"
+              >
+                Buy Now · {formatMoneyFromUsdCents(activePriceUsdCents * quantity, currency)}
+              </button>
+
+              {onMessageSeller && (
+                <button
+                  type="button"
+                  onClick={() => onMessageSeller(product)}
+                  className="mt-2.5 w-full py-3 px-4 min-h-[44px] inline-flex items-center justify-center gap-2 bg-[#0B1020] border border-white/15 text-[#F5F3EE] text-xs font-medium rounded-xl hover:border-[#6EE7B7]/70 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-[#86EFAC]" />
+                  <span>
+                    {firebaseUser?.uid === product.vendorId
+                      ? 'Open Buyer Messages'
+                      : 'Message Seller · End-to-End Encrypted'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Customer Reviews Section */}
+        <div className="border-t border-white/10 px-6 md:px-8 py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-5">
+              <h3 className="text-xl font-semibold text-[#F5F3EE]">Customer Reviews</h3>
+              <p className="mt-1 text-sm text-[#B8B5AE]">
+                Feedback from verified international buyers across {combinedReviews.length} reviews.
+              </p>
+
+              <form onSubmit={handleReviewSubmit} className="mt-6 space-y-4 bg-[#0B1020] p-5 border border-white/10 rounded-2xl">
+                <p className="text-sm font-semibold text-[#F5F3EE]">Write a Review</p>
+                {firebaseUser && !checkingPurchase && !qualifyingOrderId ? (
+                  <p className="text-xs text-[#B8B5AE] leading-relaxed">
+                    Reviews and feedback are restricted to verified store buyers. Purchase any item from our store to unlock writing a review.
+                  </p>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs text-[#B8B5AE] mb-1.5">Rating</label>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setRating(value)}
+                            className="p-1 cursor-pointer"
+                            aria-label={`Rate ${value} stars`}
+                          >
+                            <Star
+                              className={`w-5 h-5 ${
+                                value <= rating ? 'fill-[#6EE7B7] text-[#6EE7B7]' : 'text-[#5A5D6E]'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="rev-title" className="block text-xs text-[#B8B5AE] mb-1">
+                        Headline
+                      </label>
+                      <input
+                        id="rev-title"
+                        type="text"
+                        value={reviewTitle}
+                        onChange={(e) => setReviewTitle(e.target.value)}
+                        placeholder="Summary of build quality or delivery"
+                        className="w-full px-3 py-2 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="rev-comment" className="block text-xs text-[#B8B5AE] mb-1">
+                        Review
+                      </label>
+                      <textarea
+                        id="rev-comment"
+                        rows={3}
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="Share your experience with craftsmanship, voltage, or shipping..."
+                        className="w-full px-3 py-2 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      />
+                    </div>
+                    {reviewNotice && <p className="text-xs text-[#86EFAC]">{reviewNotice}</p>}
+                    <button
+                      type="submit"
+                      disabled={submittingReview || (Boolean(firebaseUser) && checkingPurchase)}
+                      className="w-full py-2.5 px-4 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      {firebaseUser
+                        ? checkingPurchase
+                          ? 'Checking purchase...'
+                          : submittingReview
+                            ? 'Publishing...'
+                            : 'Publish Review'
+                        : 'Sign in with Gmail to Review'}
+                    </button>
+                  </>
+                )}
+              </form>
+            </div>
+
+            <div className="lg:col-span-7 space-y-5">
+              {reviewsLoading && (
+                <p className="text-sm text-[#B8B5AE]">Loading customer reviews...</p>
+              )}
+              {combinedReviews.length === 0 ? (
+                <p className="text-sm text-[#B8B5AE]">No reviews yet for this object.</p>
+              ) : (
+                combinedReviews.map((review) => (
+                  <article key={review.id} className="pb-5 border-b border-white/10 last:border-b-0">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-2 text-xs text-[#B8B5AE]">
+                        <span className="font-semibold text-[#F5F3EE]">{review.authorName}</span>
+                        {review.verifiedPurchase && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#86EFAC]">Verified Buyer</span>
+                          </>
+                        )}
+                        {review.createdAtIso && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{review.createdAtIso}</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-0.5">
+                        {Array.from({ length: review.rating }).map((_, idx) => (
+                          <Star key={idx} className="w-3.5 h-3.5 fill-[#6EE7B7] text-[#6EE7B7]" />
+                        ))}
+                      </div>
+                    </div>
+                    <h4 className="mt-2 text-sm font-semibold text-[#F5F3EE]">{review.title}</h4>
+                    <p className="mt-1 text-sm text-[#D8D4CC] leading-relaxed">{review.comment}</p>
+                    <button
+                      type="button"
+                      onClick={() => void handleHelpful(review)}
+                      className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#B8B5AE] hover:text-[#F5F3EE] transition-colors cursor-pointer"
+                    >
+                      <ThumbsUp className="w-3.5 h-3.5" />
+                      <span className="tabular-nums">Helpful ({review.helpfulCount})</span>
+                    </button>
+                  </article>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Recommendation Strip inside Modal */}
+        {pairedRecommendations.length > 0 && (
+          <div className="border-t border-white/10 bg-[#0B1020]/60 px-6 md:px-8 py-6">
+            <h3 className="text-lg font-semibold text-[#F5F3EE]">Frequently Paired With</h3>
+            <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-5">
+              {pairedRecommendations.map(({ product: rec, reason }) => (
+                <button
+                  key={rec.id}
+                  type="button"
+                  onClick={() => onSelectProduct(rec)}
+                  className="text-left bg-[#121933] border border-white/10 rounded-2xl p-3 hover:-translate-y-0.5 hover:border-[#6EE7B7]/40 transition-all cursor-pointer"
+                >
+                  <div className="aspect-[4/3] bg-[#0B1020] rounded-xl overflow-hidden">
+                    <ProductVisual
+                      imageUrl={rec.imageUrl}
+                      visualVariant={rec.visualVariant}
+                      title={rec.title}
+                      category={rec.category}
+                    />
+                  </div>
+                  <p className="mt-2.5 text-[11px] text-[#86EFAC]">{reason}</p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#F5F3EE] truncate">
+                    {rec.title}
+                  </p>
+                  <p className="mt-1 text-xs font-mono-data text-[#F5F3EE]">
+                    {formatMoneyFromUsdCents(rec.priceUsdCents, currency)}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

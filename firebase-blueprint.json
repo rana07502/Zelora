@@ -1,0 +1,1073 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile linked to Google/Gmail sign-in, shipping preferences, and role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "preferredCurrency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "PKR", "AED", "SGD", "CHF"]
+        },
+        "defaultCountry": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "defaultCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "defaultAddress": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "defaultPostalCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "contactNumber": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^\\+?[0-9\\s\\-()]{7,24}$"
+        },
+        "gmailVerified": {
+          "type": "boolean"
+        },
+        "verifiedEmail": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9._%+\\-]+@(gmail|googlemail)\\.com$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "vendor", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "preferredCurrency", "role", "createdAt", "updatedAt"]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Tokenized saved payment card metadata (no raw PAN or CVV stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "cardholderName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "brand": {
+          "type": "string",
+          "enum": ["Visa", "Mastercard", "Amex", "Discover", "UnionPay"]
+        },
+        "last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "minLength": 4,
+          "maxLength": 4
+        },
+        "expMonth": {
+          "type": "integer"
+        },
+        "expYear": {
+          "type": "integer"
+        },
+        "billingCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "tokenRef": {
+          "type": "string",
+          "pattern": "^tok_[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "cardholderName", "brand", "last4", "expMonth", "expYear", "billingCountry", "tokenRef", "isDefault", "createdAt"]
+    },
+    "VendorProfile": {
+      "title": "VendorProfile",
+      "description": "Public storefront identity for a global merchant without personal PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "originCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "originCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 160
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "storeName", "originCountry", "originCity", "specialty", "verified", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Global marketplace item listed by a verified vendor or platform curator.",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "vendorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Lighting", "Audio", "Horology", "Ceramics", "Travel Carry", "Home Objects"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500
+        },
+        "priceUsdCents": {
+          "type": "integer"
+        },
+        "originCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "originCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingWeightKg": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "integer"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 180000,
+          "pattern": "^(https?://|/|data:image/(jpeg|jpg|png|webp);base64,).*$"
+        },
+        "visualVariant": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "tags": {
+          "type": "array"
+        },
+        "ratingAvg": {
+          "type": "number"
+        },
+        "reviewCount": {
+          "type": "integer"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"]
+        },
+        "variationCount": {
+          "type": "integer"
+        },
+        "variationLabels": {
+          "type": "array"
+        },
+        "specs": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["vendorId", "vendorName", "title", "category", "description", "priceUsdCents", "originCountry", "originCity", "shippingWeightKg", "stock", "imageUrl", "visualVariant", "tags", "ratingAvg", "reviewCount", "featured", "status", "createdAt", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Customer review and star rating for a marketplace item.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "authorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "verifiedPurchase": {
+          "type": "boolean"
+        },
+        "helpfulCount": {
+          "type": "integer"
+        },
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["productId", "authorId", "authorName", "rating", "title", "comment", "verifiedPurchase", "helpfulCount", "orderId", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Private customer order record containing recipient shipping PII and payment summary.",
+      "type": "object",
+      "properties": {
+        "buyerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "buyerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "shippingCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240
+        },
+        "shippingPostalCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "items": {
+          "type": "array"
+        },
+        "vendorIds": {
+          "type": "array"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "PKR", "AED", "SGD", "CHF"]
+        },
+        "subtotalUsdCents": {
+          "type": "integer"
+        },
+        "shippingUsdCents": {
+          "type": "integer"
+        },
+        "totalUsdCents": {
+          "type": "integer"
+        },
+        "paymentGateway": {
+          "type": "string",
+          "enum": ["Card", "GooglePay", "ApplePay", "BankWire"]
+        },
+        "paymentBrand": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "paymentLast4": {
+          "type": "string",
+          "maxLength": 4
+        },
+        "trackingNumber": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64
+        },
+        "carrier": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["order_placed", "dispatched", "export_customs", "in_transit", "import_customs", "out_for_delivery", "delivered", "cancelled"]
+        },
+        "trackingSentAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trackingSentByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["buyerId", "buyerEmail", "recipientName", "shippingCountry", "shippingCity", "shippingAddress", "shippingPostalCode", "items", "vendorIds", "currency", "subtotalUsdCents", "shippingUsdCents", "totalUsdCents", "paymentGateway", "paymentBrand", "paymentLast4", "trackingNumber", "carrier", "status", "createdAt", "updatedAt"]
+    },
+    "ShipmentTracking": {
+      "title": "ShipmentTracking",
+      "description": "Publicly lookable global shipment milestones without personal recipient PII.",
+      "type": "object",
+      "properties": {
+        "trackingNumber": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64
+        },
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "buyerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "vendorIds": {
+          "type": "array"
+        },
+        "carrier": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "originHub": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "destinationRegion": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "estimatedDelivery": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["order_placed", "dispatched", "export_customs", "in_transit", "import_customs", "out_for_delivery", "delivered", "cancelled"]
+        },
+        "events": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["trackingNumber", "orderId", "buyerId", "vendorIds", "carrier", "originHub", "destinationRegion", "estimatedDelivery", "status", "events", "createdAt", "updatedAt"]
+    },
+    "WebsiteFeedback": {
+      "title": "WebsiteFeedback",
+      "description": "Customer and visitor feedback submitted regarding the Meridian marketplace.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "authorEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "topic": {
+          "type": "string",
+          "enum": ["Shopping Experience", "Multi-Currency & Payments", "Global Shipping", "Vendor Tools", "Feature Suggestion"]
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["authorId", "authorEmail", "authorName", "topic", "rating", "message", "orderId", "status", "createdAt"]
+    },
+    "PayoutMethod": {
+      "title": "PayoutMethod",
+      "description": "Tokenized merchant receiving card or settlement account (no raw PAN or CVC stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "holderName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "brand": {
+          "type": "string",
+          "enum": ["Visa", "Mastercard", "Amex", "Discover", "UnionPay"]
+        },
+        "last4": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "minLength": 4,
+          "maxLength": 4
+        },
+        "settlementCurrency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "PKR", "AED", "SGD", "CHF"]
+        },
+        "billingCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "tokenRef": {
+          "type": "string",
+          "pattern": "^ptok_[a-zA-Z0-9_\\-]+$",
+          "maxLength": 64
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "holderName", "brand", "last4", "settlementCurrency", "billingCountry", "tokenRef", "isDefault", "createdAt"]
+    },
+    "ProductPhoto": {
+      "title": "ProductPhoto",
+      "description": "Uploaded product photo stored under a product listing for multi-angle gallery display.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "url": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180000,
+          "pattern": "^(https?://|/|data:image/(jpeg|jpg|png|webp);base64,).*$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["productId", "ownerId", "url", "order", "createdAt"]
+    },
+    "ProductVariation": {
+      "title": "ProductVariation",
+      "description": "Individual product option/variant (e.g. color, size, finish) with its own price, stock, and uploaded photo.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "priceUsdCents": {
+          "type": "integer"
+        },
+        "stock": {
+          "type": "integer"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 180000,
+          "pattern": "^(|(https?://|/|data:image/(jpeg|jpg|png|webp);base64,).*)$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["productId", "ownerId", "label", "priceUsdCents", "stock", "imageUrl", "order", "createdAt", "updatedAt"]
+    },
+    "SavedOrder": {
+      "title": "SavedOrder",
+      "description": "Draft or queued order stored in a dedicated user location until the user chooses to place it.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "storageLocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shippingCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "shippingAddress": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "shippingPostalCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "items": {
+          "type": "array"
+        },
+        "vendorIds": {
+          "type": "array"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "PKR", "AED", "SGD", "CHF"]
+        },
+        "subtotalUsdCents": {
+          "type": "integer"
+        },
+        "shippingUsdCents": {
+          "type": "integer"
+        },
+        "totalUsdCents": {
+          "type": "integer"
+        },
+        "paymentGateway": {
+          "type": "string",
+          "enum": ["Card", "GooglePay", "ApplePay", "BankWire"]
+        },
+        "paymentBrand": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "paymentLast4": {
+          "type": "string",
+          "maxLength": 4
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "ownerEmail", "storageLocation", "recipientName", "shippingCountry", "shippingCity", "shippingAddress", "shippingPostalCode", "items", "vendorIds", "currency", "subtotalUsdCents", "shippingUsdCents", "totalUsdCents", "paymentGateway", "paymentBrand", "paymentLast4", "createdAt", "updatedAt"]
+    },
+    "ChatPublicKey": {
+      "title": "ChatPublicKey",
+      "description": "Public ECDH P-256 key coordinates and safety fingerprint for end-to-end encrypted buyer-seller messaging (zero PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "roleLabel": {
+          "type": "string",
+          "enum": ["buyer", "seller"]
+        },
+        "publicKeyJwk": {
+          "type": "object"
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "roleLabel", "publicKeyJwk", "fingerprint", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Encrypted buyer-seller conversation thread metadata and encrypted latest message preview envelope.",
+      "type": "object",
+      "properties": {
+        "buyerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sellerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "sellerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lastProductId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "lastProductTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "lastSenderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "lastCiphertext": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8000
+        },
+        "lastIv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "lastSenderPubJwk": {
+          "type": "object"
+        },
+        "lastRecipientPubJwk": {
+          "type": "object"
+        },
+        "lastSenderFingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "lastRecipientFingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["buyerId", "buyerName", "sellerId", "sellerName", "messageCount", "createdAt", "updatedAt"]
+    },
+    "EncryptedMessage": {
+      "title": "EncryptedMessage",
+      "description": "End-to-end encrypted AES-256-GCM message ciphertext exchanged between buyer and seller.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "senderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "recipientId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ciphertext": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8000
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "senderPubJwk": {
+          "type": "object"
+        },
+        "recipientPubJwk": {
+          "type": "object"
+        },
+        "senderFingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "recipientFingerprint": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "productId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "productTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["conversationId", "senderId", "recipientId", "ciphertext", "iv", "senderPubJwk", "recipientPubJwk", "senderFingerprint", "recipientFingerprint", "createdAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Administrator privilege record granted to a verified user who unlocked the Creator Studio passcode.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "grantedVia": {
+          "type": "string",
+          "enum": ["creator_passcode", "owner_grant"]
+        },
+        "passcodeDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "grantedVia", "passcodeDigest", "createdAt", "updatedAt"]
+    },
+    "CreatorPasscodeConfig": {
+      "title": "CreatorPasscodeConfig",
+      "description": "Owner-only hashed Creator Studio passcode configuration used to verify admin unlock attempts.",
+      "type": "object",
+      "properties": {
+        "passcodeHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["passcodeHash", "enabled", "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "CreatorStudioStatus": {
+      "title": "CreatorStudioStatus",
+      "description": "Non-sensitive status flag indicating whether Creator Studio passcode unlock is currently enabled.",
+      "type": "object",
+      "properties": {
+        "passcodeEnabled": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["passcodeEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Passcode-unlocked and owner-granted administrator records."
+    },
+    "/creatorStudio/passcodeConfig": {
+      "schema": { "$ref": "#/entities/CreatorPasscodeConfig" },
+      "description": "Owner-only hashed Creator Studio passcode configuration."
+    },
+    "/creatorStudio/status": {
+      "schema": { "$ref": "#/entities/CreatorStudioStatus" },
+      "description": "Signed-in readable availability flag for Creator Studio passcode entry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII isolated to owner and admin."
+    },
+    "/users/{userId}/paymentMethods/{cardId}": {
+      "schema": { "$ref": "#/entities/PaymentMethod" },
+      "description": "Owner-only tokenized saved payment cards."
+    },
+    "/users/{userId}/payoutMethods/{payoutId}": {
+      "schema": { "$ref": "#/entities/PayoutMethod" },
+      "description": "Owner-only tokenized receiving payout cards for store owners and vendors."
+    },
+    "/users/{userId}/savedOrders/{savedOrderId}": {
+      "schema": { "$ref": "#/entities/SavedOrder" },
+      "description": "Owner-only saved orders queued in a dedicated location to be placed on demand."
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/VendorProfile" },
+      "description": "Public global vendor storefronts."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Global marketplace product catalog."
+    },
+    "/products/{productId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/ProductPhoto" },
+      "description": "Uploaded multi-angle product gallery photos."
+    },
+    "/products/{productId}/variations/{variationId}": {
+      "schema": { "$ref": "#/entities/ProductVariation" },
+      "description": "Listing variations (color, size, edition) with per-variation pricing, stock, and uploaded photos."
+    },
+    "/products/{productId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Customer reviews for a specific product."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer orders containing shipping address and payment summary."
+    },
+    "/shipments/{trackingNumber}": {
+      "schema": { "$ref": "#/entities/ShipmentTracking" },
+      "description": "Publicly lookable global shipment tracking milestones without personal PII."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/WebsiteFeedback" },
+      "description": "Platform feedback submissions from users."
+    },
+    "/chatPublicKeys/{userId}": {
+      "schema": { "$ref": "#/entities/ChatPublicKey" },
+      "description": "Public ECDH P-256 keys for verified users to establish end-to-end encrypted buyer-seller chats."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Participant-only buyer-seller conversation metadata and encrypted last message summary."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/EncryptedMessage" },
+      "description": "Immutable end-to-end encrypted AES-256-GCM chat messages scoped to conversation participants."
+    }
+  }
+}
