@@ -62,6 +62,11 @@ const CATEGORIES: ProductCategory[] = [
 ];
 
 const NEXT_STATUS_MAP: Partial<Record<OrderStatus, { next: OrderStatus; label: string; note: string }>> = {
+  not_placed: {
+    next: 'order_placed',
+    label: 'Move to Order Placed',
+    note: 'Order reviewed and confirmed by store owner.',
+  },
   order_placed: {
     next: 'dispatched',
     label: 'Mark Dispatched',
@@ -1105,7 +1110,6 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
   };
 
   const handleAdvanceShipment = async (order: OrderRecord) => {
-    if (order.trackingNumber === 'PENDING') return;
     const transition = NEXT_STATUS_MAP[order.status];
     if (!transition) return;
 
@@ -1123,16 +1127,18 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
     };
 
     try {
-      const shipSnap = await getDocs(
-        query(collection(db, 'shipments'), where('trackingNumber', '==', order.trackingNumber), limit(1))
-      );
-      if (!shipSnap.empty) {
-        const existingEvents = (shipSnap.docs[0].data().events || []) as unknown[];
-        batch.update(doc(db, 'shipments', order.trackingNumber), {
-          status: transition.next,
-          events: [...existingEvents, newEvent].slice(-15),
-          updatedAt: serverTimestamp(),
-        });
+      if (order.trackingNumber !== 'PENDING') {
+        const shipSnap = await getDocs(
+          query(collection(db, 'shipments'), where('trackingNumber', '==', order.trackingNumber), limit(1))
+        );
+        if (!shipSnap.empty) {
+          const existingEvents = (shipSnap.docs[0].data().events || []) as unknown[];
+          batch.update(doc(db, 'shipments', order.trackingNumber), {
+            status: transition.next,
+            events: [...existingEvents, newEvent].slice(-15),
+            updatedAt: serverTimestamp(),
+          });
+        }
       }
       await batch.commit();
       setVendorOrders((prev) =>
@@ -2299,21 +2305,15 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               Destination: {order.shippingCity}, {order.shippingCountry} ({order.carrier})
                             </p>
                           </div>
-                          {order.trackingNumber === 'PENDING' ? (
-                            <span className="text-xs font-medium text-[#B85312] whitespace-nowrap shrink-0">
-                              Tracking Pending (Owner issues in 2–3 days)
-                            </span>
-                          ) : (
-                            transition && (
-                              <button
-                                type="button"
-                                onClick={() => void handleAdvanceShipment(order)}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <span>{transition.label}</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </button>
-                            )
+                          {transition && (
+                            <button
+                              type="button"
+                              onClick={() => void handleAdvanceShipment(order)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <span>{transition.label}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
                           )}
                         </div>
                       );

@@ -75,7 +75,7 @@ service cloud.firestore {
     }
 
     function isValidOrderStatus(status) {
-      return status in ['order_placed', 'dispatched', 'export_customs', 'in_transit', 'import_customs', 'out_for_delivery', 'delivered', 'cancelled'];
+      return status in ['not_placed', 'order_placed', 'dispatched', 'export_customs', 'in_transit', 'import_customs', 'out_for_delivery', 'delivered', 'cancelled'];
     }
 
     function isTerminalOrderStatus(status) {
@@ -694,13 +694,21 @@ service cloud.firestore {
         && (
           (
             incoming().trackingNumber == 'PENDING' &&
-            incoming().status == 'order_placed' &&
+            incoming().status in ['not_placed', 'order_placed'] &&
+            !('trackingSentAt' in incoming()) &&
+            !('trackingSentByEmail' in incoming())
+          ) ||
+          (
+            isPrimaryOwner() &&
+            incoming().trackingNumber == 'PENDING' &&
+            incoming().status in ['not_placed', 'order_placed', 'in_transit', 'delivered'] &&
             !('trackingSentAt' in incoming()) &&
             !('trackingSentByEmail' in incoming())
           ) ||
           (
             isPrimaryOwner() &&
             incoming().trackingNumber != 'PENDING' &&
+            incoming().status != 'not_placed' &&
             existsAfter(/databases/$(database)/documents/shipments/$(incoming().trackingNumber))
           )
         );
@@ -724,7 +732,6 @@ service cloud.firestore {
           ) ||
           (
             isAdmin() &&
-            existing().trackingNumber != 'PENDING' &&
             incoming().trackingNumber == existing().trackingNumber &&
             (!('trackingSentAt' in incoming()) ? !('trackingSentAt' in existing()) : ('trackingSentAt' in existing() && incoming().trackingSentAt == existing().trackingSentAt)) &&
             (!('trackingSentByEmail' in incoming()) ? !('trackingSentByEmail' in existing()) : ('trackingSentByEmail' in existing() && incoming().trackingSentByEmail == existing().trackingSentByEmail)) &&
@@ -733,7 +740,7 @@ service cloud.firestore {
           (
             !isTerminalOrderStatus(existing().status) &&
             isOwner(existing().buyerId) &&
-            existing().status == 'order_placed' &&
+            existing().status in ['not_placed', 'order_placed'] &&
             incoming().status == 'cancelled' &&
             incoming().trackingNumber == existing().trackingNumber &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -750,6 +757,7 @@ service cloud.firestore {
         && isPrimaryOwner()
         && trackingNumber != 'PENDING'
         && isValidShipment(incoming())
+        && incoming().status != 'not_placed'
         && incoming().trackingNumber == trackingNumber
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -760,6 +768,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(trackingNumber)
         && isValidShipment(incoming())
+        && incoming().status != 'not_placed'
         && incoming().trackingNumber == existing().trackingNumber
         && incoming().orderId == existing().orderId
         && incoming().buyerId == existing().buyerId

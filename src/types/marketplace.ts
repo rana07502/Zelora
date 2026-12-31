@@ -19,6 +19,7 @@ export type ProductCategory =
   | 'Home Objects';
 
 export type OrderStatus =
+  | 'not_placed'
   | 'order_placed'
   | 'dispatched'
   | 'export_customs'

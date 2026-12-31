@@ -391,7 +391,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["order_placed", "dispatched", "export_customs", "in_transit", "import_customs", "out_for_delivery", "delivered", "cancelled"]
+          "enum": ["not_placed", "order_placed", "dispatched", "export_customs", "in_transit", "import_customs", "out_for_delivery", "delivered", "cancelled"]
         },
         "trackingSentAt": {
           "type": "string",

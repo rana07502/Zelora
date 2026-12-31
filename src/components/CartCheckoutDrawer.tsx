@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { addDoc, collection, doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { BookmarkPlus, CheckCircle2, CreditCard, Lock, MapPin, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
   cleanCardDigits,
@@ -113,10 +113,14 @@ export function CartCheckoutDrawer({
 
   const subtotalUsdCents = useMemo(
     () =>
-      activeItems.reduce(
-        (sum, item) =>
-          sum + (item.variation ? item.variation.priceUsdCents : item.product.priceUsdCents) * item.quantity,
-        0
+      Math.round(
+        activeItems.reduce(
+          (sum, item) =>
+            sum +
+            (item.variation ? item.variation.priceUsdCents : item.product.priceUsdCents) *
+              item.quantity,
+          0
+        )
       ),
     [activeItems]
   );
@@ -131,7 +135,7 @@ export function CartCheckoutDrawer({
     [destinationCountry, totalWeightKg, subtotalUsdCents]
   );
 
-  const totalUsdCents = subtotalUsdCents + shippingInfo.shippingUsdCents;
+  const totalUsdCents = Math.round(subtotalUsdCents + shippingInfo.shippingUsdCents);
 
   const startCheckout = () => {
     setCheckoutError(null);
@@ -431,29 +435,44 @@ export function CartCheckoutDrawer({
       paymentLast4,
       trackingNumber,
       carrier: shippingInfo.carrier,
-      status: 'order_placed',
+      status: 'not_placed',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
 
+    // Read live stock before decrementing so stale cart/localStorage values never fail the order batch
+    const pendingStockQtyByPath = new Map<string, number>();
     for (const item of activeItems) {
       if (!item.product.persistedInFirestore) continue;
-      if (item.variation && item.variation.stock > 0) {
-        const nextVarStock = Math.max(0, item.variation.stock - item.quantity);
-        if (nextVarStock < item.variation.stock) {
-          batch.update(doc(db, 'products', item.product.id, 'variations', item.variation.id), {
-            stock: nextVarStock,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } else if (!item.variation && item.product.stock > 0) {
-        const nextStock = Math.max(0, item.product.stock - item.quantity);
-        if (nextStock < item.product.stock) {
-          batch.update(doc(db, 'products', item.product.id), {
+      const targetPath = item.variation
+        ? `products/${item.product.id}/variations/${item.variation.id}`
+        : `products/${item.product.id}`;
+      pendingStockQtyByPath.set(
+        targetPath,
+        (pendingStockQtyByPath.get(targetPath) || 0) + item.quantity
+      );
+    }
+
+    for (const [targetPath, totalQty] of pendingStockQtyByPath.entries()) {
+      try {
+        const segments = targetPath.split('/');
+        const targetRef =
+          segments.length === 4
+            ? doc(db, segments[0], segments[1], segments[2], segments[3])
+            : doc(db, segments[0], segments[1]);
+        const liveSnap = await getDoc(targetRef);
+        if (!liveSnap.exists()) continue;
+        const liveStock = Number(liveSnap.data().stock);
+        if (!Number.isFinite(liveStock) || liveStock <= 0) continue;
+        const nextStock = Math.max(0, Math.floor(liveStock) - totalQty);
+        if (nextStock < liveStock) {
+          batch.update(targetRef, {
             stock: nextStock,
             updatedAt: serverTimestamp(),
           });
         }
+      } catch (stockErr) {
+        console.warn(`Skipping live stock update for ${targetPath}:`, stockErr);
       }
     }
 
@@ -605,15 +624,17 @@ export function CartCheckoutDrawer({
                 <div className="flex items-center gap-3 text-[#B85312]">
                   <CheckCircle2 className="w-6 h-6" />
                   <span className="text-sm font-semibold">
-                    Payment Verified · Tracking Issued in 2–3 Days
+                    Order Received · Placed in Not Placed Queue
                   </span>
                 </div>
                 <h3 className="mt-4 text-2xl font-semibold text-[#231108]">
                   Order #{confirmedOrder.orderId}
                 </h3>
                 <p className="mt-2 text-sm text-[#4A3527] leading-relaxed">
-                  Your order is confirmed via {confirmedOrder.carrier} (Delivery in {shippingInfo.etaLabel}). The store owner will prepare your parcel and send your courier tracking number within{' '}
-                  <span className="font-semibold text-[#231108]">2–3 business days</span>.
+                  Your order has been received via {confirmedOrder.carrier} (Estimated delivery:{' '}
+                  {shippingInfo.etaLabel}). It is currently in{' '}
+                  <span className="font-semibold text-[#231108]">Not Placed</span> while the store
+                  owner reviews it and moves it to Order Placed or In Transit.
                 </p>
 
                 <div className="mt-5 pt-4 border-t border-[#DFD3C3] flex items-center justify-between text-sm">
@@ -634,7 +655,7 @@ export function CartCheckoutDrawer({
                   }}
                   className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  View Order Status (Tracking Pending)
+                  View Order Status
                 </button>
               ) : (
                 <button

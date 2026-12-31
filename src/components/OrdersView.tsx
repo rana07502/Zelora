@@ -53,7 +53,7 @@ import { useMarketplaceAuth } from './FirebaseProvider';
 import { PayoutSettingsPanel } from './PayoutSettingsPanel';
 
 type OrderCategoryFilter = 'all' | 'not_placed' | 'pending' | 'transit' | 'delivered';
-type DirectStage = 'order_placed' | 'in_transit' | 'delivered';
+type DirectStage = 'not_placed' | 'order_placed' | 'in_transit' | 'delivered';
 type DetailSelection = { kind: 'saved'; id: string } | { kind: 'placed'; id: string } | null;
 
 const MILESTONE_STEPS: { key: OrderStatus; label: string }[] = [
@@ -67,6 +67,11 @@ const MILESTONE_STEPS: { key: OrderStatus; label: string }[] = [
 ];
 
 const NEXT_STATUS_MAP: Partial<Record<OrderStatus, { next: OrderStatus; label: string; note: string }>> = {
+  not_placed: {
+    next: 'order_placed',
+    label: 'Move to Order Placed',
+    note: 'Order reviewed and confirmed by store owner.',
+  },
   order_placed: {
     next: 'dispatched',
     label: 'Mark Dispatched',
@@ -115,6 +120,13 @@ const DIRECT_STAGES: {
   description: string;
 }[] = [
   {
+    key: 'not_placed',
+    label: 'Not Placed',
+    notPlacedAction: 'Keep in Not Placed',
+    placedAction: 'Move to Not Placed',
+    description: 'Received order waiting in Not Placed until confirmed.',
+  },
+  {
     key: 'order_placed',
     label: 'Order Placed',
     notPlacedAction: 'Add to Order Placed',
@@ -126,7 +138,7 @@ const DIRECT_STAGES: {
     label: 'In Transit',
     notPlacedAction: 'Add to In Transit',
     placedAction: 'Move to In Transit',
-    description: 'Active international courier transit toward destination.',
+    description: 'Active courier transit toward destination.',
   },
   {
     key: 'delivered',
@@ -157,11 +169,13 @@ function formatOrderDate(ts: unknown): string {
 }
 
 function getOrderStatusLabel(status: OrderStatus): string {
+  if (status === 'not_placed') return 'Not Placed';
   if (status === 'cancelled') return 'Cancelled';
   return MILESTONE_STEPS.find((s) => s.key === status)?.label || status;
 }
 
 function getOrderDirectBucket(status: OrderStatus): DirectStage | null {
+  if (status === 'not_placed') return 'not_placed';
   if (status === 'order_placed') return 'order_placed';
   if (TRANSIT_STATUSES.includes(status)) return 'in_transit';
   if (status === 'delivered') return 'delivered';
@@ -449,10 +463,6 @@ export function OrdersView({
 
   const handleSetOrderStage = async (order: OrderRecord, targetStage: DirectStage) => {
     if (!firebaseUser || !isAdmin) return;
-    if (order.trackingNumber === 'PENDING') {
-      setDetailError('The store owner must issue and send a tracking number before moving this order stage.');
-      return;
-    }
     setDetailError(null);
     setAdvancingOrderId(order.id);
 
@@ -462,13 +472,15 @@ export function OrdersView({
         ? `${order.shippingCity}, ${order.shippingCountry}`
         : targetStage === 'in_transit'
           ? order.items[0]?.originHub || 'International Transit Hub'
-          : 'Meridian Order Desk';
+          : 'Zelora Order Desk';
     const stageNote =
       targetStage === 'delivered'
         ? `Marked as Delivered to ${order.shippingCity}, ${order.shippingCountry}.`
         : targetStage === 'in_transit'
           ? `Moved to In Transit via ${order.carrier}.`
-          : `Set to Order Placed and queued for dispatch.`;
+          : targetStage === 'not_placed'
+            ? 'Moved back to Not Placed queue.'
+            : `Set to Order Placed and queued for dispatch.`;
 
     const newEvent: ShipmentEvent = {
       status: targetStage,
@@ -484,22 +496,28 @@ export function OrdersView({
         updatedAt: serverTimestamp(),
       });
 
-      const shipSnap = await getDoc(doc(db, 'shipments', order.trackingNumber));
-      if (shipSnap.exists()) {
-        const existingEvents = (shipSnap.data().events || []) as ShipmentEvent[];
-        batch.update(doc(db, 'shipments', order.trackingNumber), {
-          status: targetStage,
-          events: [...existingEvents, newEvent].slice(-15),
-          updatedAt: serverTimestamp(),
-        });
+      if (order.trackingNumber !== 'PENDING' && targetStage !== 'not_placed') {
+        const shipSnap = await getDoc(doc(db, 'shipments', order.trackingNumber));
+        if (shipSnap.exists()) {
+          const existingEvents = (shipSnap.data().events || []) as ShipmentEvent[];
+          batch.update(doc(db, 'shipments', order.trackingNumber), {
+            status: targetStage,
+            events: [...existingEvents, newEvent].slice(-15),
+            updatedAt: serverTimestamp(),
+          });
+        }
       }
 
       await batch.commit();
       setOrders((prev) =>
         prev.map((o) => (o.id === order.id ? { ...o, status: targetStage } : o))
       );
-      setSavedBanner(`Order ${order.id} updated to ${stageLabel}.`);
-      if (activeShipment?.trackingNumber === order.trackingNumber) {
+      setSavedBanner(
+        order.trackingNumber === 'PENDING'
+          ? `Order ${order.id} moved to ${stageLabel} (no tracking number sent yet).`
+          : `Order ${order.id} updated to ${stageLabel}.`
+      );
+      if (order.trackingNumber !== 'PENDING' && activeShipment?.trackingNumber === order.trackingNumber) {
         await lookupShipment(order.trackingNumber);
       }
     } catch (error) {
@@ -512,10 +530,6 @@ export function OrdersView({
   };
 
   const handleAdvanceMilestone = async (order: OrderRecord) => {
-    if (order.trackingNumber === 'PENDING') {
-      setDetailError('The store owner must issue and send a tracking number before advancing milestones.');
-      return;
-    }
     const transition = NEXT_STATUS_MAP[order.status];
     if (!transition || !firebaseUser) return;
 
@@ -538,20 +552,22 @@ export function OrdersView({
     };
 
     try {
-      const shipSnap = await getDoc(doc(db, 'shipments', order.trackingNumber));
-      if (shipSnap.exists()) {
-        const existingEvents = (shipSnap.data().events || []) as ShipmentEvent[];
-        batch.update(doc(db, 'shipments', order.trackingNumber), {
-          status: transition.next,
-          events: [...existingEvents, newEvent].slice(-15),
-          updatedAt: serverTimestamp(),
-        });
+      if (order.trackingNumber !== 'PENDING') {
+        const shipSnap = await getDoc(doc(db, 'shipments', order.trackingNumber));
+        if (shipSnap.exists()) {
+          const existingEvents = (shipSnap.data().events || []) as ShipmentEvent[];
+          batch.update(doc(db, 'shipments', order.trackingNumber), {
+            status: transition.next,
+            events: [...existingEvents, newEvent].slice(-15),
+            updatedAt: serverTimestamp(),
+          });
+        }
       }
       await batch.commit();
       setOrders((prev) =>
         prev.map((o) => (o.id === order.id ? { ...o, status: transition.next } : o))
       );
-      if (activeShipment?.trackingNumber === order.trackingNumber) {
+      if (order.trackingNumber !== 'PENDING' && activeShipment?.trackingNumber === order.trackingNumber) {
         await lookupShipment(order.trackingNumber);
       }
     } catch (error) {
@@ -615,7 +631,9 @@ export function OrdersView({
     ).slice(0, 200);
 
     const nextStatus: OrderStatus =
-      order.status === 'order_placed' ? 'dispatched' : order.status;
+      order.status === 'not_placed' || order.status === 'order_placed'
+        ? 'dispatched'
+        : order.status;
     const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
     const primaryOrigin = order.items[0]?.originHub || 'Global Studio Hub';
     const destinationRegion = `${order.shippingCity}, ${order.shippingCountry}`;
@@ -874,11 +892,11 @@ export function OrdersView({
 
   const handlePlaceSavedOrder = async (
     saved: SavedOrder,
-    targetStage: DirectStage = 'order_placed'
+    targetStage: DirectStage = 'not_placed'
   ) => {
     if (!firebaseUser) return;
-    const effectiveStage: DirectStage = isPrimaryOwner ? targetStage : 'order_placed';
-    const issueTrackingNow = isPrimaryOwner && effectiveStage !== 'order_placed';
+    const effectiveStage: DirectStage = isPrimaryOwner ? targetStage : 'not_placed';
+    const issueTrackingNow = false;
     setSavedOrderError(null);
     setDetailError(null);
     setSavedBanner(null);
@@ -1036,11 +1054,13 @@ export function OrdersView({
         setDetailSelection({ kind: 'placed', id: orderId });
       }
       setStatusFilter(
-        effectiveStage === 'order_placed'
-          ? 'pending'
-          : effectiveStage === 'in_transit'
-            ? 'transit'
-            : 'delivered'
+        effectiveStage === 'not_placed'
+          ? 'not_placed'
+          : effectiveStage === 'order_placed'
+            ? 'pending'
+            : effectiveStage === 'in_transit'
+              ? 'transit'
+              : 'delivered'
       );
 
       await Promise.all([
@@ -1089,6 +1109,7 @@ export function OrdersView({
     return orders.filter((o) => {
       const matchesTab =
         statusFilter === 'all' ||
+        (statusFilter === 'not_placed' && o.status === 'not_placed') ||
         (statusFilter === 'pending' && o.status === 'order_placed') ||
         (statusFilter === 'transit' && TRANSIT_STATUSES.includes(o.status)) ||
         (statusFilter === 'delivered' && o.status === 'delivered');
@@ -1111,6 +1132,13 @@ export function OrdersView({
     () => orders.reduce((sum, o) => sum + (o.status !== 'cancelled' ? o.totalUsdCents : 0), 0),
     [orders]
   );
+
+  const notPlacedIncomingCount = useMemo(
+    () => orders.filter((o) => o.status === 'not_placed').length,
+    [orders]
+  );
+
+  const totalNotPlacedCount = savedOrders.length + notPlacedIncomingCount;
 
   const awaitingDispatchCount = useMemo(
     () => orders.filter((o) => o.status === 'order_placed').length,
@@ -1144,7 +1172,7 @@ export function OrdersView({
   );
 
   const showSavedSection = statusFilter === 'all' || statusFilter === 'not_placed';
-  const showPlacedSection = statusFilter !== 'not_placed';
+  const showPlacedSection = statusFilter !== 'not_placed' || filteredOrders.length > 0;
 
   const activeStepIndex = activeShipment
     ? MILESTONE_STEPS.findIndex((s) => s.key === activeShipment.status)
@@ -1385,7 +1413,7 @@ export function OrdersView({
           <button
             type="button"
             disabled={placingSavedId === saved.id}
-            onClick={() => void handlePlaceSavedOrder(saved, 'order_placed')}
+            onClick={() => void handlePlaceSavedOrder(saved, isPrimaryOwner ? 'order_placed' : 'not_placed')}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 min-h-[42px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
           >
             <span>{placingSavedId === saved.id ? 'Placing Order...' : 'Place Order Now'}</span>
@@ -1784,7 +1812,7 @@ export function OrdersView({
             >
               <p className="text-xs text-[#624B3B]">Not Placed</p>
               <p className="mt-1 text-2xl font-semibold text-[#B85312] font-mono-data tabular-nums">
-                {savedOrders.length}
+                {totalNotPlacedCount}
               </p>
             </button>
             <button
@@ -1832,7 +1860,7 @@ export function OrdersView({
                 {(
                   [
                     ['all', `All Orders (${orders.length + savedOrders.length})`],
-                    ['not_placed', `Not Placed (${savedOrders.length})`],
+                    ['not_placed', `Not Placed (${totalNotPlacedCount})`],
                     ['pending', `Order Placed (${awaitingDispatchCount})`],
                     ['transit', `In Transit (${inTransitCount})`],
                     ['delivered', `Delivered (${deliveredCount})`],
@@ -1927,9 +1955,9 @@ export function OrdersView({
             <p className="text-sm text-[#624B3B]">Loading orders...</p>
           ) : (
             <div className="space-y-8">
-              {/* Not Placed Orders Section (shown in 'not_placed' tab or when present in 'all') */}
+              {/* Not Placed Saved Drafts Section (shown in 'not_placed' tab or when present in 'all') */}
               {showSavedSection &&
-                (statusFilter === 'not_placed' || filteredSavedOrders.length > 0) && (
+                (filteredSavedOrders.length > 0 || (statusFilter === 'not_placed' && filteredOrders.length === 0)) && (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -1938,8 +1966,8 @@ export function OrdersView({
                           <span>Not Placed Orders</span>
                         </h2>
                         <p className="text-xs text-[#624B3B]">
-                          Stored orders that are not placed, not in transit, and not delivered. Open
-                          Order Details to assign a stage.
+                          New incoming orders and stored orders wait here until you move them to
+                          Order Placed or In Transit (no tracking number required).
                         </p>
                       </div>
                       <span className="text-xs font-mono-data text-[#624B3B]">
@@ -1951,12 +1979,11 @@ export function OrdersView({
                       <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-10 text-center space-y-2">
                         <BookmarkCheck className="w-7 h-7 text-[#B85312] mx-auto" />
                         <p className="text-base font-medium text-[#231108]">
-                          No unplaced orders stored yet.
+                          No unplaced orders yet.
                         </p>
                         <p className="text-sm text-[#624B3B] max-w-md mx-auto">
-                          Add items to your shopping bag and click &ldquo;Store Order&rdquo; to keep
-                          orders here (not placed, not in transit, not delivered) until you are ready
-                          to assign them.
+                          New customer orders automatically arrive here in Not Placed until you move
+                          them to Order Placed or In Transit.
                         </p>
                       </div>
                     ) : (
@@ -1967,20 +1994,23 @@ export function OrdersView({
                   </div>
                 )}
 
-              {/* Placed / In Transit / Delivered Orders Section */}
+              {/* Incoming Not Placed / Placed / In Transit / Delivered Orders Section */}
               {showPlacedSection &&
                 (statusFilter !== 'all' || filteredOrders.length > 0 || filteredSavedOrders.length === 0) && (
                   <div className="space-y-4">
-                    {statusFilter === 'all' && filteredSavedOrders.length > 0 && (
-                      <div className="flex items-center justify-between pt-2 border-t border-[#DFD3C3]">
-                        <h2 className="text-base font-semibold text-[#231108]">
-                          Placed, In Transit &amp; Delivered Orders
-                        </h2>
-                        <span className="text-xs font-mono-data text-[#624B3B]">
-                          {filteredOrders.length} orders
-                        </span>
-                      </div>
-                    )}
+                    {filteredOrders.length > 0 &&
+                      (statusFilter === 'not_placed' || (statusFilter === 'all' && filteredSavedOrders.length > 0)) && (
+                        <div className="flex items-center justify-between pt-2 border-t border-[#DFD3C3]">
+                          <h2 className="text-base font-semibold text-[#231108]">
+                            {statusFilter === 'not_placed'
+                              ? 'Incoming Customer Orders (Not Placed)'
+                              : 'Orders Queue'}
+                          </h2>
+                          <span className="text-xs font-mono-data text-[#624B3B]">
+                            {filteredOrders.length} orders
+                          </span>
+                        </div>
+                      )}
 
                     {filteredOrders.length === 0 ? (
                       <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-10 text-center space-y-2">
@@ -1990,8 +2020,8 @@ export function OrdersView({
                         </p>
                         <p className="text-sm text-[#624B3B]">
                           {isAdmin
-                            ? 'Orders placed by customers or moved from Not Placed will appear here with recipient details, payment summaries, and tracking codes.'
-                            : 'When you purchase items or move a stored order to Order Placed, it will appear here with live tracking.'}
+                            ? 'Orders placed by customers or moved from Not Placed will appear here with recipient details, payment summaries, and optional tracking codes.'
+                            : 'When you purchase items, your order will appear here with status updates.'}
                         </p>
                       </div>
                     ) : (
@@ -1999,7 +2029,7 @@ export function OrdersView({
                         {filteredOrders.map((order) => {
                           const isPendingTracking = order.trackingNumber === 'PENDING';
                           const elapsed = formatOrderElapsedDays(order.createdAt);
-                          const canAdvance = isAdmin && !isPendingTracking;
+                          const canAdvance = isAdmin;
                           const nextTransition = canAdvance
                             ? NEXT_STATUS_MAP[order.status]
                             : undefined;
@@ -2243,15 +2273,73 @@ export function OrdersView({
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2">
+                                  {isAdmin && order.status === 'not_placed' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={advancingOrderId === order.id}
+                                        onClick={() => void handleSetOrderStage(order, 'order_placed')}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                      >
+                                        <span>
+                                          {advancingOrderId === order.id
+                                            ? 'Updating...'
+                                            : 'Move to Order Placed'}
+                                        </span>
+                                        <ArrowRight className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={advancingOrderId === order.id}
+                                        onClick={() => void handleSetOrderStage(order, 'in_transit')}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#FFFDF9] border border-[#B85312] text-[#B85312] text-xs font-semibold rounded-xl hover:bg-[#EDE3D4] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                      >
+                                        <span>Move to In Transit</span>
+                                        <Truck className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
+
+                                  {isAdmin && order.status === 'order_placed' && (
+                                    <button
+                                      type="button"
+                                      disabled={advancingOrderId === order.id}
+                                      onClick={() => void handleSetOrderStage(order, 'in_transit')}
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                    >
+                                      <span>
+                                        {advancingOrderId === order.id
+                                          ? 'Updating...'
+                                          : 'Move to In Transit'}
+                                      </span>
+                                      <Truck className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+
+                                  {isAdmin &&
+                                    order.status !== 'not_placed' &&
+                                    order.status !== 'order_placed' &&
+                                    nextTransition && (
+                                      <button
+                                        type="button"
+                                        disabled={advancingOrderId === order.id}
+                                        onClick={() => void handleAdvanceMilestone(order)}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                      >
+                                        <span>
+                                          {advancingOrderId === order.id
+                                            ? 'Updating...'
+                                            : nextTransition.label}
+                                        </span>
+                                        <ArrowRight className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+
                                   {isPrimaryOwner && (
                                     <button
                                       type="button"
                                       onClick={() => openTrackingComposer(order)}
-                                      className={`inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold rounded-xl whitespace-nowrap cursor-pointer ${
-                                        isPendingTracking
-                                          ? 'bg-[#B85312] text-white hover:bg-[#A0460E]'
-                                          : 'bg-[#F5EFE6] border border-[#D4C5B2] text-[#231108] hover:border-[#B85312]'
-                                      }`}
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#F5EFE6] border border-[#D4C5B2] text-[#231108] hover:border-[#B85312] text-xs font-semibold rounded-xl whitespace-nowrap cursor-pointer"
                                     >
                                       <Send className="w-3.5 h-3.5" />
                                       <span>
@@ -2267,24 +2355,8 @@ export function OrdersView({
                                   {!isPrimaryOwner && isPendingTracking && (
                                     <span className="inline-flex items-center gap-1.5 text-xs text-[#624B3B]">
                                       <Lock className="w-3.5 h-3.5 text-[#B85312]" />
-                                      <span>Owner Only · Awaiting tracking issue (2–3 days)</span>
+                                      <span>Tracking will be shared by store owner when ready</span>
                                     </span>
-                                  )}
-
-                                  {nextTransition && (
-                                    <button
-                                      type="button"
-                                      disabled={advancingOrderId === order.id}
-                                      onClick={() => void handleAdvanceMilestone(order)}
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
-                                    >
-                                      <span>
-                                        {advancingOrderId === order.id
-                                          ? 'Updating...'
-                                          : nextTransition.label}
-                                      </span>
-                                      <ArrowRight className="w-3.5 h-3.5" />
-                                    </button>
                                   )}
                                 </div>
                               </div>
@@ -2369,7 +2441,9 @@ export function OrdersView({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {DIRECT_STAGES.filter((st) => isPrimaryOwner || st.key === 'order_placed').map(
+                    {DIRECT_STAGES.filter((st) =>
+                      isPrimaryOwner ? st.key !== 'not_placed' : st.key === 'not_placed'
+                    ).map(
                       (stage) => (
                         <button
                           key={stage.key}
@@ -2790,9 +2864,7 @@ export function OrdersView({
                             Add / Move Order Stage
                           </p>
                           <p className="text-xs text-[#624B3B] mt-0.5">
-                            {detailPlacedOrder.trackingNumber === 'PENDING'
-                              ? 'Send the tracking number above before moving this order to In Transit or Delivered.'
-                              : 'Assign this order directly to Order Placed, In Transit, or Delivered.'}
+                            Move this order to Not Placed, Order Placed, In Transit, or Delivered anytime — even without sending a tracking number.
                           </p>
                         </div>
                         <span className="text-xs font-mono-data text-[#231108]">
@@ -2800,10 +2872,12 @@ export function OrdersView({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         {DIRECT_STAGES.map((stage) => {
                           const currentBucket = getOrderDirectBucket(detailPlacedOrder.status);
                           const isCurrent =
+                            (stage.key === 'not_placed' &&
+                              detailPlacedOrder.status === 'not_placed') ||
                             (stage.key === 'order_placed' &&
                               detailPlacedOrder.status === 'order_placed') ||
                             (stage.key === 'in_transit' &&
@@ -2811,9 +2885,6 @@ export function OrdersView({
                             (stage.key === 'delivered' &&
                               detailPlacedOrder.status === 'delivered');
                           const isInBucket = currentBucket === stage.key;
-                          const blockedPending =
-                            detailPlacedOrder.trackingNumber === 'PENDING' &&
-                            stage.key !== 'order_placed';
 
                           return (
                             <button
@@ -2821,8 +2892,7 @@ export function OrdersView({
                               type="button"
                               disabled={
                                 advancingOrderId === detailPlacedOrder.id ||
-                                isCurrent ||
-                                blockedPending
+                                isCurrent
                               }
                               onClick={() => void handleSetOrderStage(detailPlacedOrder, stage.key)}
                               className={`p-3.5 min-h-[54px] text-left rounded-xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-default ${
