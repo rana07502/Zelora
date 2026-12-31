@@ -39,7 +39,7 @@ import {
   formatMoneyFromUsdCents,
   GLOBAL_DESTINATIONS,
 } from '../lib/currency';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, getUserDocId, handleFirestoreError, OperationType } from '../lib/firebase';
 import type {
   CurrencyCode,
   OrderRecord,
@@ -366,7 +366,7 @@ export function OrdersView({
       }
 
       const savedQ = query(
-        collection(db, 'users', firebaseUser.uid, 'savedOrders'),
+        collection(db, 'users', getUserDocId(firebaseUser), 'savedOrders'),
         orderBy('createdAt', 'desc'),
         limit(50)
       );
@@ -802,7 +802,7 @@ export function OrdersView({
 
     setSavingDraftId(saved.id);
     try {
-      await updateDoc(doc(db, 'users', firebaseUser.uid, 'savedOrders', saved.id), {
+      await updateDoc(doc(db, 'users', getUserDocId(firebaseUser), 'savedOrders', saved.id), {
         storageLocation: loc,
         recipientName: draftRecipient.trim().slice(0, 100),
         shippingCountry: draftCountry,
@@ -845,7 +845,7 @@ export function OrdersView({
       handleFirestoreError(
         error,
         OperationType.UPDATE,
-        `users/${firebaseUser.uid}/savedOrders/${saved.id}`
+        `users/${getUserDocId(firebaseUser)}/savedOrders/${saved.id}`
       );
     } finally {
       setSavingDraftId(null);
@@ -857,7 +857,7 @@ export function OrdersView({
     setSavedOrderError(null);
     setDetailError(null);
     try {
-      await deleteDoc(doc(db, 'users', firebaseUser.uid, 'savedOrders', saved.id));
+      await deleteDoc(doc(db, 'users', getUserDocId(firebaseUser), 'savedOrders', saved.id));
       setSavedOrders((prev) => prev.filter((o) => o.id !== saved.id));
       if (editingSavedId === saved.id) setEditingSavedId(null);
       if (detailSelection?.kind === 'saved' && detailSelection.id === saved.id) {
@@ -867,7 +867,7 @@ export function OrdersView({
       handleFirestoreError(
         error,
         OperationType.DELETE,
-        `users/${firebaseUser.uid}/savedOrders/${saved.id}`
+        `users/${getUserDocId(firebaseUser)}/savedOrders/${saved.id}`
       );
     }
   };
@@ -1011,7 +1011,7 @@ export function OrdersView({
         }
       }
 
-      batch.delete(doc(db, 'users', firebaseUser.uid, 'savedOrders', saved.id));
+      batch.delete(doc(db, 'users', getUserDocId(firebaseUser), 'savedOrders', saved.id));
       await batch.commit();
 
       const optimisticOrder: OrderRecord = {
@@ -1161,29 +1161,29 @@ export function OrdersView({
     return (
       <article
         key={saved.id}
-        className="bg-[#121933] border border-white/10 rounded-2xl p-6 space-y-5 shadow-[0_18px_40px_-15px_rgba(0,0,0,0.45)]"
+        className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl p-6 space-y-5 shadow-[0_18px_40px_-15px_rgba(0,0,0,0.45)]"
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#DFD3C3]">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-mono-data font-semibold text-[#F5F3EE]">{saved.id}</span>
-              <span className="text-[#8E8B84]">·</span>
-              <span className="font-medium text-[#86EFAC]">Not Placed</span>
-              <span className="text-[#8E8B84]">·</span>
-              <span className="text-[#D8D4CC]">Location: {saved.storageLocation}</span>
-              <span className="text-[#8E8B84]">·</span>
-              <span className="text-[#B8B5AE]">{formatOrderDate(saved.createdAt)}</span>
+              <span className="font-mono-data font-semibold text-[#231108]">{saved.id}</span>
+              <span className="text-[#7A6252]">·</span>
+              <span className="font-medium text-[#B85312]">Not Placed</span>
+              <span className="text-[#7A6252]">·</span>
+              <span className="text-[#4A3527]">Location: {saved.storageLocation}</span>
+              <span className="text-[#7A6252]">·</span>
+              <span className="text-[#624B3B]">{formatOrderDate(saved.createdAt)}</span>
             </div>
-            <h3 className="mt-1.5 text-lg font-semibold text-[#F5F3EE]">
+            <h3 className="mt-1.5 text-lg font-semibold text-[#231108]">
               {saved.recipientName || 'Recipient details pending'}
             </h3>
           </div>
 
           <div className="text-left md:text-right">
-            <p className="text-lg font-mono-data font-semibold text-[#F5F3EE]">
+            <p className="text-lg font-mono-data font-semibold text-[#231108]">
               {formatMoneyFromUsdCents(saved.totalUsdCents, currency)}
             </p>
-            <p className="text-xs text-[#B8B5AE] font-mono-data">
+            <p className="text-xs text-[#624B3B] font-mono-data">
               Not Placed · USD {formatMoneyFromUsdCents(saved.totalUsdCents, 'USD')}
             </p>
           </div>
@@ -1191,20 +1191,20 @@ export function OrdersView({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
           <div>
-            <p className="text-xs uppercase tracking-[0.1em] text-[#B8B5AE] mb-2">Queued Items</p>
+            <p className="text-xs uppercase tracking-[0.1em] text-[#624B3B] mb-2">Queued Items</p>
             <ul className="space-y-1.5">
               {saved.items.map((item, idx) => (
                 <li
                   key={`${item.productId}-${idx}`}
-                  className="flex items-baseline justify-between gap-2 text-xs text-[#F5F3EE]"
+                  className="flex items-baseline justify-between gap-2 text-xs text-[#231108]"
                 >
                   <span>
                     <strong className="tabular-nums">{item.quantity}×</strong> {item.title}
                     {item.variationLabel && (
-                      <span className="text-[#86EFAC]"> ({item.variationLabel})</span>
+                      <span className="text-[#B85312]"> ({item.variationLabel})</span>
                     )}
                   </span>
-                  <span className="font-mono-data text-[#B8B5AE] shrink-0">
+                  <span className="font-mono-data text-[#624B3B] shrink-0">
                     {formatMoneyFromUsdCents(item.unitPriceUsdCents * item.quantity, currency)}
                   </span>
                 </li>
@@ -1213,124 +1213,124 @@ export function OrdersView({
           </div>
 
           <div>
-            <p className="text-xs uppercase tracking-[0.1em] text-[#B8B5AE] mb-2">
+            <p className="text-xs uppercase tracking-[0.1em] text-[#624B3B] mb-2">
               Delivery Destination
             </p>
             {hasCompleteAddress ? (
-              <p className="text-xs text-[#F5F3EE] leading-relaxed">
+              <p className="text-xs text-[#231108] leading-relaxed">
                 {saved.shippingAddress}
                 <br />
                 {saved.shippingCity}, {saved.shippingPostalCode}
                 <br />
-                <span className="font-medium text-[#86EFAC]">{saved.shippingCountry}</span>
+                <span className="font-medium text-[#B85312]">{saved.shippingCountry}</span>
               </p>
             ) : (
-              <p className="text-xs text-[#B8B5AE]">
+              <p className="text-xs text-[#624B3B]">
                 Destination country:{' '}
-                <strong className="text-[#F5F3EE]">{saved.shippingCountry}</strong>. Open Order
+                <strong className="text-[#231108]">{saved.shippingCountry}</strong>. Open Order
                 Details or Edit Address before moving to Order Placed.
               </p>
             )}
           </div>
 
           <div>
-            <p className="text-xs uppercase tracking-[0.1em] text-[#B8B5AE] mb-2">
+            <p className="text-xs uppercase tracking-[0.1em] text-[#624B3B] mb-2">
               Stage & Payment
             </p>
-            <p className="text-xs text-[#F5F3EE] flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-[#86EFAC]" />
+            <p className="text-xs text-[#231108] flex items-center gap-1.5">
+              <CreditCard className="w-3.5 h-3.5 text-[#B85312]" />
               <span>
                 {saved.paymentBrand}
                 {saved.paymentLast4 ? ` •••• ${saved.paymentLast4}` : ''}
               </span>
             </p>
-            <p className="mt-1 text-xs text-[#B8B5AE]">
+            <p className="mt-1 text-xs text-[#624B3B]">
               Not Placed · Not In Transit · Not Delivered
             </p>
           </div>
         </div>
 
         {isEditing && (
-          <div className="p-4 bg-[#0B1020] border border-white/10 rounded-2xl space-y-3">
-            <p className="text-xs font-medium text-[#86EFAC]">
+          <div className="p-4 bg-[#F5EFE6] border border-[#DFD3C3] rounded-2xl space-y-3">
+            <p className="text-xs font-medium text-[#B85312]">
               Edit Storage Location & Delivery Details
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">Storage Location</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">Storage Location</label>
                 <input
                   type="text"
                   maxLength={80}
                   value={draftStorageLocation}
                   onChange={(e) => setDraftStorageLocation(e.target.value)}
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">Payment Method</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">Payment Method</label>
                 <select
                   value={draftGateway}
                   onChange={(e) => setDraftGateway(e.target.value as PaymentGateway)}
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 >
-                  <option value="Card" className="bg-[#121933]">Card</option>
-                  <option value="GooglePay" className="bg-[#121933]">Google Pay</option>
-                  <option value="ApplePay" className="bg-[#121933]">Apple Pay</option>
-                  <option value="BankWire" className="bg-[#121933]">Bank Wire</option>
+                  <option value="Card" className="bg-[#FFFDF9]">Card</option>
+                  <option value="GooglePay" className="bg-[#FFFDF9]">Google Pay</option>
+                  <option value="ApplePay" className="bg-[#FFFDF9]">Apple Pay</option>
+                  <option value="BankWire" className="bg-[#FFFDF9]">Bank Wire</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">Recipient Full Name</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">Recipient Full Name</label>
                 <input
                   type="text"
                   value={draftRecipient}
                   onChange={(e) => setDraftRecipient(e.target.value)}
                   placeholder="Recipient name"
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">Destination Country</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">Destination Country</label>
                 <select
                   value={draftCountry}
                   onChange={(e) => setDraftCountry(e.target.value)}
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 >
                   {GLOBAL_DESTINATIONS.map((d) => (
-                    <option key={d.name} value={d.name} className="bg-[#121933]">
+                    <option key={d.name} value={d.name} className="bg-[#FFFDF9]">
                       {d.name}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">City / Province</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">City / Province</label>
                 <input
                   type="text"
                   value={draftCity}
                   onChange={(e) => setDraftCity(e.target.value)}
                   placeholder="City"
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">Postal / ZIP Code</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">Postal / ZIP Code</label>
                 <input
                   type="text"
                   value={draftPostal}
                   onChange={(e) => setDraftPostal(e.target.value)}
                   placeholder="Postal code"
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[11px] text-[#B8B5AE] mb-1">Street Address</label>
+                <label className="block text-[11px] text-[#624B3B] mb-1">Street Address</label>
                 <input
                   type="text"
                   value={draftAddress}
                   onChange={(e) => setDraftAddress(e.target.value)}
                   placeholder="Street, apartment, or suite number"
-                  className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                 />
               </div>
             </div>
@@ -1338,7 +1338,7 @@ export function OrdersView({
               <button
                 type="button"
                 onClick={() => setEditingSavedId(null)}
-                className="px-3.5 py-2 text-xs text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                className="px-3.5 py-2 text-xs text-[#624B3B] hover:text-[#231108] cursor-pointer"
               >
                 Cancel
               </button>
@@ -1346,7 +1346,7 @@ export function OrdersView({
                 type="button"
                 disabled={savingDraftId === saved.id}
                 onClick={() => void handleSaveDraftChanges(saved)}
-                className="px-4 py-2 min-h-[36px] bg-[#121933] border border-white/20 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-lg cursor-pointer"
+                className="px-4 py-2 min-h-[36px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-lg cursor-pointer"
               >
                 {savingDraftId === saved.id ? 'Saving...' : 'Save Updates'}
               </button>
@@ -1354,28 +1354,28 @@ export function OrdersView({
           </div>
         )}
 
-        <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+        <div className="pt-4 border-t border-[#DFD3C3] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => openOrderDetails({ kind: 'saved', id: saved.id })}
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-xl cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-xl cursor-pointer"
             >
-              <Eye className="w-3.5 h-3.5 text-[#86EFAC]" />
+              <Eye className="w-3.5 h-3.5 text-[#B85312]" />
               <span>Order Details</span>
             </button>
             <button
               type="button"
               onClick={() => openEditSavedOrder(saved)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-xl cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-xl cursor-pointer"
             >
-              <Pencil className="w-3.5 h-3.5 text-[#86EFAC]" />
+              <Pencil className="w-3.5 h-3.5 text-[#B85312]" />
               <span>{isEditing ? 'Close Editor' : 'Edit Address'}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleDeleteSavedOrder(saved)}
-              className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center bg-[#0B1020] border border-white/10 text-[#B8B5AE] hover:text-[#86EFAC] rounded-xl cursor-pointer"
+              className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center bg-[#F5EFE6] border border-[#DFD3C3] text-[#624B3B] hover:text-[#A0460E] rounded-xl cursor-pointer"
               aria-label={`Delete saved order ${saved.id}`}
             >
               <Trash2 className="w-4 h-4" />
@@ -1386,7 +1386,7 @@ export function OrdersView({
             type="button"
             disabled={placingSavedId === saved.id}
             onClick={() => void handlePlaceSavedOrder(saved, 'order_placed')}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 min-h-[42px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 min-h-[42px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
           >
             <span>{placingSavedId === saved.id ? 'Placing Order...' : 'Place Order Now'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -1399,15 +1399,15 @@ export function OrdersView({
   return (
     <section className="max-w-7xl mx-auto px-5 sm:px-6 py-12 space-y-10">
       {/* Header & Tracking Search */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-white/10">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#DFD3C3]">
         <div>
-          <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
+          <p className="text-xs tracking-[0.14em] uppercase text-[#B85312]">
             {isAdmin ? 'Platform Order Ledger · All Customer Orders' : 'Live Parcel Tracking'}
           </p>
-          <h1 className="mt-2 text-3xl md:text-4xl font-semibold text-[#F5F3EE]">
+          <h1 className="mt-2 text-3xl md:text-4xl font-semibold text-[#231108]">
             {isAdmin ? 'Customer Orders & Global Logistics' : 'Track Your Parcel'}
           </h1>
-          <p className="mt-2 text-sm text-[#B8B5AE] max-w-2xl">
+          <p className="mt-2 text-sm text-[#624B3B] max-w-2xl">
             {isAdmin
               ? 'Review stored unplaced orders and active worldwide deliveries, inspect order details, and move orders into Order Placed, In Transit, or Delivered.'
               : 'Enter your parcel tracking number to follow customs and courier milestones, or pick one of your parcels below.'}
@@ -1422,19 +1422,19 @@ export function OrdersView({
           className="flex items-center gap-2 w-full lg:w-auto"
         >
           <div className="relative flex-1 lg:w-72">
-            <Search className="w-4 h-4 text-[#B8B5AE] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={trackingInput}
               onChange={(e) => setTrackingInput(e.target.value)}
               placeholder="Track parcel (e.g. MRD-123456)"
-              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-sm font-mono-data text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-sm font-mono-data text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
             />
           </div>
           <button
             type="submit"
             disabled={searchingShipment}
-            className="px-5 py-2.5 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-5 py-2.5 min-h-[44px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             {searchingShipment ? 'Locating...' : 'Track'}
           </button>
@@ -1443,22 +1443,22 @@ export function OrdersView({
 
       {/* Live Shipment Detail Panel */}
       {shipmentError && (
-        <div className="p-4 bg-[#121933] border border-white/10 rounded-2xl text-sm text-[#B8B5AE]">
+        <div className="p-4 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl text-sm text-[#624B3B]">
           {shipmentError}
         </div>
       )}
 
       {activeShipment && (
-        <div className="bg-[#121933] border border-[#6EE7B7]/40 rounded-3xl p-6 md:p-8 space-y-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.6)]">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-white/10">
+        <div className="bg-[#FFFDF9] border border-[#B85312]/45 rounded-3xl p-6 md:p-8 space-y-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.6)]">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[#DFD3C3]">
             <div>
-              <p className="text-xs uppercase tracking-[0.12em] text-[#86EFAC]">
+              <p className="text-xs uppercase tracking-[0.12em] text-[#B85312]">
                 Live Shipment Tracking
               </p>
-              <h2 className="mt-1 text-2xl font-mono-data font-semibold text-[#F5F3EE]">
+              <h2 className="mt-1 text-2xl font-mono-data font-semibold text-[#231108]">
                 {activeShipment.trackingNumber}
               </h2>
-              <p className="mt-1 text-xs text-[#B8B5AE]">
+              <p className="mt-1 text-xs text-[#624B3B]">
                 {activeShipment.carrier} · {activeShipment.originHub} →{' '}
                 {activeShipment.destinationRegion} · ETA {activeShipment.estimatedDelivery}
               </p>
@@ -1466,7 +1466,7 @@ export function OrdersView({
             <button
               type="button"
               onClick={() => setActiveShipment(null)}
-              className="text-xs text-[#B8B5AE] hover:text-[#F5F3EE] underline cursor-pointer"
+              className="text-xs text-[#624B3B] hover:text-[#231108] underline cursor-pointer"
             >
               Close Tracker
             </button>
@@ -1482,19 +1482,19 @@ export function OrdersView({
                     key={step.key}
                     className={`p-3 border rounded-xl ${
                       current
-                        ? 'border-[#6EE7B7] bg-[#6EE7B7]/15'
+                        ? 'border-[#B85312] bg-[#B85312]/12'
                         : completed
-                          ? 'border-white/25 bg-[#0B1020]'
-                          : 'border-white/10 bg-[#0B1020]/50 opacity-50'
+                          ? 'border-[#C8B69F] bg-[#F5EFE6]'
+                          : 'border-[#DFD3C3] bg-[#F5EFE6]/70 opacity-50'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-mono-data text-[#B8B5AE]">
+                      <span className="text-[11px] font-mono-data text-[#624B3B]">
                         0{index + 1}
                       </span>
-                      {completed && <Check className="w-3.5 h-3.5 text-[#86EFAC]" />}
+                      {completed && <Check className="w-3.5 h-3.5 text-[#B85312]" />}
                     </div>
-                    <p className="mt-1 text-xs font-medium text-[#F5F3EE]">{step.label}</p>
+                    <p className="mt-1 text-xs font-medium text-[#231108]">{step.label}</p>
                   </div>
                 );
               })}
@@ -1505,19 +1505,19 @@ export function OrdersView({
             {[...activeShipment.events].reverse().map((ev, idx) => (
               <div
                 key={`${ev.status}-${idx}`}
-                className="flex items-start gap-3 pb-3 border-b border-white/10 last:border-b-0"
+                className="flex items-start gap-3 pb-3 border-b border-[#DFD3C3] last:border-b-0"
               >
-                <div className="p-2 bg-[#0B1020] border border-white/10 rounded-xl text-[#86EFAC]">
+                <div className="p-2 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl text-[#B85312]">
                   {idx === 0 ? <Truck className="w-4 h-4" /> : <MapPin className="w-4 h-4" />}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-[#F5F3EE]">{ev.location}</p>
-                    <span className="text-xs font-mono-data text-[#B8B5AE]">
+                    <p className="text-sm font-semibold text-[#231108]">{ev.location}</p>
+                    <span className="text-xs font-mono-data text-[#624B3B]">
                       {ev.timestampIso}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-sm text-[#D8D4CC]">{ev.note}</p>
+                  <p className="mt-0.5 text-sm text-[#4A3527]">{ev.note}</p>
                 </div>
               </div>
             ))}
@@ -1527,17 +1527,17 @@ export function OrdersView({
 
       {/* Signed-out gate */}
       {!firebaseUser ? (
-        <div className="bg-[#121933] border border-white/10 rounded-3xl p-8 md:p-10 max-w-2xl shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]">
-          <UserCheck className="w-7 h-7 text-[#86EFAC]" />
-          <h2 className="mt-4 text-2xl font-semibold text-[#F5F3EE]">
+        <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-8 md:p-10 max-w-2xl shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]">
+          <UserCheck className="w-7 h-7 text-[#B85312]" />
+          <h2 className="mt-4 text-2xl font-semibold text-[#231108]">
             Sign in with Gmail to Track Your Parcels
           </h2>
-          <p className="mt-2 text-sm text-[#B8B5AE] leading-relaxed">
+          <p className="mt-2 text-sm text-[#624B3B] leading-relaxed">
             Parcel tracking is private to the account that placed the order. Sign in with your
             Google / Gmail account to look up or view your shipment tracking numbers.
           </p>
           {authError && (
-            <p className="mt-4 text-xs text-[#BBF7D0] bg-[#14532D]/40 px-3.5 py-2.5 border border-[#6EE7B7]/40 rounded-xl">
+            <p className="mt-4 text-xs text-[#196432] bg-[#ECFDF5] px-3.5 py-2.5 border border-[#B85312]/45 rounded-xl">
               {authError}
             </p>
           )}
@@ -1545,7 +1545,7 @@ export function OrdersView({
             type="button"
             disabled={authBusy}
             onClick={() => void signInWithGoogle()}
-            className="mt-6 px-6 py-3 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
+            className="mt-6 px-6 py-3 min-h-[44px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
           >
             {authBusy ? 'Signing in...' : 'Sign in with Google / Gmail'}
           </button>
@@ -1554,30 +1554,30 @@ export function OrdersView({
         <div className="space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-[#F5F3EE]">Your Orders &amp; Tracking</h2>
-              <p className="text-xs text-[#B8B5AE]">
+              <h2 className="text-lg font-semibold text-[#231108]">Your Orders &amp; Tracking</h2>
+              <p className="text-xs text-[#624B3B]">
                 Tracking numbers are issued by the store owner within 2–3 business days after order verification.
               </p>
             </div>
-            <span className="text-xs font-mono-data text-[#B8B5AE]">
+            <span className="text-xs font-mono-data text-[#624B3B]">
               {orders.length} {orders.length === 1 ? 'order' : 'orders'}
             </span>
           </div>
 
           {loadingOrders ? (
-            <p className="text-sm text-[#B8B5AE]">Loading your orders...</p>
+            <p className="text-sm text-[#624B3B]">Loading your orders...</p>
           ) : orders.length === 0 && myShipments.length === 0 ? (
-            <div className="bg-[#121933] border border-white/10 rounded-3xl p-10 text-center space-y-3">
-              <Truck className="w-7 h-7 text-[#86EFAC] mx-auto" />
-              <p className="text-base font-medium text-[#F5F3EE]">No orders or parcels yet.</p>
-              <p className="text-sm text-[#B8B5AE] max-w-md mx-auto">
+            <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-10 text-center space-y-3">
+              <Truck className="w-7 h-7 text-[#B85312] mx-auto" />
+              <p className="text-base font-medium text-[#231108]">No orders or parcels yet.</p>
+              <p className="text-sm text-[#624B3B] max-w-md mx-auto">
                 Once you complete a purchase in the shop, your order will appear here. The store owner sends your tracking number within 2–3 business days.
               </p>
               {onBackToShop && (
                 <button
                   type="button"
                   onClick={onBackToShop}
-                  className="mt-2 px-5 py-2.5 min-h-[42px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] cursor-pointer"
+                  className="mt-2 px-5 py-2.5 min-h-[42px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] cursor-pointer"
                 >
                   Browse Shop
                 </button>
@@ -1594,24 +1594,24 @@ export function OrdersView({
                 return (
                   <div
                     key={order.id}
-                    className={`bg-[#121933] border rounded-2xl p-5 space-y-4 transition-colors ${
-                      isSelected ? 'border-[#6EE7B7]' : 'border-white/10'
+                    className={`bg-[#FFFDF9] border rounded-2xl p-5 space-y-4 transition-colors ${
+                      isSelected ? 'border-[#B85312]' : 'border-[#DFD3C3]'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DFD3C3]">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                          <span className="font-mono-data font-semibold text-[#231108]">
                             {order.id}
                           </span>
-                          <span className="text-[#8E8B84]">·</span>
-                          <span className="font-medium text-[#86EFAC]">
+                          <span className="text-[#7A6252]">·</span>
+                          <span className="font-medium text-[#B85312]">
                             {getOrderStatusLabel(order.status)}
                           </span>
-                          <span className="text-[#8E8B84]">·</span>
-                          <span className="text-[#B8B5AE]">{formatOrderDate(order.createdAt)}</span>
+                          <span className="text-[#7A6252]">·</span>
+                          <span className="text-[#624B3B]">{formatOrderDate(order.createdAt)}</span>
                         </div>
-                        <p className="text-xs text-[#B8B5AE]">
+                        <p className="text-xs text-[#624B3B]">
                           {order.items
                             .map(
                               (i) =>
@@ -1624,44 +1624,44 @@ export function OrdersView({
                       </div>
 
                       <div className="text-left sm:text-right shrink-0">
-                        <p className="text-base font-mono-data font-semibold text-[#F5F3EE]">
+                        <p className="text-base font-mono-data font-semibold text-[#231108]">
                           {formatMoneyFromUsdCents(order.totalUsdCents, currency)}
                         </p>
-                        <p className="text-[11px] text-[#B8B5AE]">
+                        <p className="text-[11px] text-[#624B3B]">
                           {order.shippingCity}, {order.shippingCountry}
                         </p>
                       </div>
                     </div>
 
                     {isPendingTracking ? (
-                      <div className="p-4 bg-[#0B1020] border border-white/10 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="p-4 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5">
-                          <Clock className="w-4 h-4 text-[#86EFAC] shrink-0 mt-0.5" />
+                          <Clock className="w-4 h-4 text-[#B85312] shrink-0 mt-0.5" />
                           <div className="space-y-0.5">
-                            <p className="text-xs font-semibold text-[#F5F3EE]">
+                            <p className="text-xs font-semibold text-[#231108]">
                               Tracking Pending · Issued within 2–3 business days
                             </p>
-                            <p className="text-xs text-[#B8B5AE]">
+                            <p className="text-xs text-[#624B3B]">
                               {elapsed.label}. Only the store owner can issue and send your courier tracking number.
                             </p>
                           </div>
                         </div>
-                        <span className="font-mono-data text-[11px] text-[#86EFAC] whitespace-nowrap shrink-0">
+                        <span className="font-mono-data text-[11px] text-[#B85312] whitespace-nowrap shrink-0">
                           Awaiting Dispatch
                         </span>
                       </div>
                     ) : (
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-0.5">
-                          <p className="text-xs text-[#F5F3EE]">
+                          <p className="text-xs text-[#231108]">
                             Tracking Number:{' '}
-                            <span className="font-mono-data font-semibold text-[#86EFAC]">
+                            <span className="font-mono-data font-semibold text-[#B85312]">
                               {order.trackingNumber}
                             </span>{' '}
                             · {order.carrier}
                           </p>
                           {order.trackingSentAt ? (
-                            <p className="text-[11px] text-[#B8B5AE]">
+                            <p className="text-[11px] text-[#624B3B]">
                               Sent by store owner on {formatOrderDate(order.trackingSentAt)}
                             </p>
                           ) : null}
@@ -1669,7 +1669,7 @@ export function OrdersView({
                         <button
                           type="button"
                           onClick={() => void lookupShipment(order.trackingNumber)}
-                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] shrink-0 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] shrink-0 cursor-pointer"
                         >
                           <Truck className="w-3.5 h-3.5" />
                           <span>{isSelected ? 'Tracking Active' : 'Track Parcel'}</span>
@@ -1687,29 +1687,29 @@ export function OrdersView({
                   return (
                     <div
                       key={ship.trackingNumber}
-                      className={`bg-[#121933] border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
-                        isSelected ? 'border-[#6EE7B7]' : 'border-white/10'
+                      className={`bg-[#FFFDF9] border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                        isSelected ? 'border-[#B85312]' : 'border-[#DFD3C3]'
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                          <span className="font-mono-data font-semibold text-[#231108]">
                             {ship.trackingNumber}
                           </span>
-                          <span className="text-[#8E8B84]">·</span>
-                          <span className="font-medium text-[#86EFAC]">
+                          <span className="text-[#7A6252]">·</span>
+                          <span className="font-medium text-[#B85312]">
                             {getOrderStatusLabel(ship.status)}
                           </span>
                         </div>
-                        <p className="text-xs text-[#B8B5AE]">
+                        <p className="text-xs text-[#624B3B]">
                           {ship.carrier} · {ship.originHub} → {ship.destinationRegion}
                         </p>
-                        <p className="text-[11px] text-[#8E8B84]">ETA {ship.estimatedDelivery}</p>
+                        <p className="text-[11px] text-[#7A6252]">ETA {ship.estimatedDelivery}</p>
                       </div>
                       <button
                         type="button"
                         onClick={() => void lookupShipment(ship.trackingNumber)}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] shrink-0 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] shrink-0 cursor-pointer"
                       >
                         <Truck className="w-3.5 h-3.5" />
                         <span>{isSelected ? 'Tracking Active' : 'Track Parcel'}</span>
@@ -1724,12 +1724,12 @@ export function OrdersView({
         <>
           {isAdmin && (
             <div className="space-y-4">
-              <div className="bg-[#121933] border border-white/10 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)]">
+              <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)]">
                 <div className="space-y-1">
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-[#86EFAC]">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-[#B85312]">
                     Payment Destination & Receiving Card
                   </p>
-                  <p className="text-sm font-semibold text-[#F5F3EE]">
+                  <p className="text-sm font-semibold text-[#231108]">
                     {defaultPayout ? (
                       <>
                         {defaultPayout.brand}{' '}
@@ -1740,7 +1740,7 @@ export function OrdersView({
                       'No receiving payout card configured yet'
                     )}
                   </p>
-                  <p className="text-xs text-[#B8B5AE] max-w-2xl">
+                  <p className="text-xs text-[#624B3B] max-w-2xl">
                     Orders currently process in sandbox gateway mode (recording order & card
                     summaries without live bank transfers). Add your receiving card here; connecting
                     a live processor (e.g. Stripe Connect or PayPal Business) is required to settle
@@ -1751,7 +1751,7 @@ export function OrdersView({
                   <button
                     type="button"
                     onClick={() => setShowPayoutDrawer((v) => !v)}
-                    className="px-4 py-2.5 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] whitespace-nowrap cursor-pointer"
+                    className="px-4 py-2.5 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] whitespace-nowrap cursor-pointer"
                   >
                     {showPayoutDrawer
                       ? 'Hide Payout Settings'
@@ -1763,7 +1763,7 @@ export function OrdersView({
                     <button
                       type="button"
                       onClick={onOpenVendorPayouts}
-                      className="px-4 py-2.5 min-h-[40px] border border-white/15 bg-[#0B1020] rounded-xl text-xs font-medium text-[#F5F3EE] hover:border-[#6EE7B7]/50 whitespace-nowrap cursor-pointer"
+                      className="px-4 py-2.5 min-h-[40px] border border-[#D4C5B2] bg-[#F5EFE6] rounded-xl text-xs font-medium text-[#231108] hover:border-[#B85312]/60 whitespace-nowrap cursor-pointer"
                     >
                       Open Active Listings
                     </button>
@@ -1776,50 +1776,50 @@ export function OrdersView({
           )}
 
           {/* 5-Column Order Category Metrics Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border border-white/10 bg-[#121933] rounded-2xl overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border border-[#DFD3C3] bg-[#FFFDF9] rounded-2xl overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-[#DFD3C3]">
             <button
               type="button"
               onClick={() => setStatusFilter('not_placed')}
-              className="p-5 text-left hover:bg-[#17203F]/60 transition-colors cursor-pointer"
+              className="p-5 text-left hover:bg-[#EDE3D4] transition-colors cursor-pointer"
             >
-              <p className="text-xs text-[#B8B5AE]">Not Placed</p>
-              <p className="mt-1 text-2xl font-semibold text-[#86EFAC] font-mono-data tabular-nums">
+              <p className="text-xs text-[#624B3B]">Not Placed</p>
+              <p className="mt-1 text-2xl font-semibold text-[#B85312] font-mono-data tabular-nums">
                 {savedOrders.length}
               </p>
             </button>
             <button
               type="button"
               onClick={() => setStatusFilter('pending')}
-              className="p-5 text-left hover:bg-[#17203F]/60 transition-colors cursor-pointer"
+              className="p-5 text-left hover:bg-[#EDE3D4] transition-colors cursor-pointer"
             >
-              <p className="text-xs text-[#B8B5AE]">Order Placed</p>
-              <p className="mt-1 text-2xl font-semibold text-[#F5F3EE] font-mono-data tabular-nums">
+              <p className="text-xs text-[#624B3B]">Order Placed</p>
+              <p className="mt-1 text-2xl font-semibold text-[#231108] font-mono-data tabular-nums">
                 {awaitingDispatchCount}
               </p>
             </button>
             <button
               type="button"
               onClick={() => setStatusFilter('transit')}
-              className="p-5 text-left hover:bg-[#17203F]/60 transition-colors cursor-pointer"
+              className="p-5 text-left hover:bg-[#EDE3D4] transition-colors cursor-pointer"
             >
-              <p className="text-xs text-[#B8B5AE]">In Transit</p>
-              <p className="mt-1 text-2xl font-semibold text-[#F5F3EE] font-mono-data tabular-nums">
+              <p className="text-xs text-[#624B3B]">In Transit</p>
+              <p className="mt-1 text-2xl font-semibold text-[#231108] font-mono-data tabular-nums">
                 {inTransitCount}
               </p>
             </button>
             <button
               type="button"
               onClick={() => setStatusFilter('delivered')}
-              className="p-5 text-left hover:bg-[#17203F]/60 transition-colors cursor-pointer"
+              className="p-5 text-left hover:bg-[#EDE3D4] transition-colors cursor-pointer"
             >
-              <p className="text-xs text-[#B8B5AE]">Delivered</p>
-              <p className="mt-1 text-2xl font-semibold text-[#F5F3EE] font-mono-data tabular-nums">
+              <p className="text-xs text-[#624B3B]">Delivered</p>
+              <p className="mt-1 text-2xl font-semibold text-[#231108] font-mono-data tabular-nums">
                 {deliveredCount}
               </p>
             </button>
             <div className="p-5 col-span-2 sm:col-span-1">
-              <p className="text-xs text-[#B8B5AE]">Order Volume ({currency})</p>
-              <p className="mt-1 text-2xl font-semibold text-[#F5F3EE] font-mono-data tabular-nums">
+              <p className="text-xs text-[#624B3B]">Order Volume ({currency})</p>
+              <p className="mt-1 text-2xl font-semibold text-[#231108] font-mono-data tabular-nums">
                 {formatMoneyFromUsdCents(totalVolumeUsdCents, currency)}
               </p>
             </div>
@@ -1844,8 +1844,8 @@ export function OrdersView({
                     onClick={() => setStatusFilter(key)}
                     className={`px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-xl whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       statusFilter === key
-                        ? 'bg-[#6EE7B7] text-[#0B1020] font-semibold'
-                        : 'bg-[#121933] border border-white/10 text-[#B8B5AE] hover:text-[#F5F3EE]'
+                        ? 'bg-[#B85312] text-white font-semibold'
+                        : 'bg-[#FFFDF9] border border-[#DFD3C3] text-[#624B3B] hover:text-[#231108]'
                     }`}
                   >
                     {label}
@@ -1854,7 +1854,7 @@ export function OrdersView({
               </div>
 
               <div className="relative w-full lg:w-72">
-                <Search className="w-4 h-4 text-[#B8B5AE] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -1864,7 +1864,7 @@ export function OrdersView({
                       ? 'Filter by buyer, location, item...'
                       : 'Filter by order ID, tracking code, or item...'
                   }
-                  className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                  className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                 />
               </div>
             </div>
@@ -1872,7 +1872,7 @@ export function OrdersView({
             {/* Storage Location sub-filter when viewing Not Placed orders */}
             {statusFilter === 'not_placed' && savedLocations.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto">
-                <span className="text-[11px] uppercase tracking-[0.1em] text-[#B8B5AE] mr-1 shrink-0">
+                <span className="text-[11px] uppercase tracking-[0.1em] text-[#624B3B] mr-1 shrink-0">
                   Storage Location:
                 </span>
                 <button
@@ -1880,8 +1880,8 @@ export function OrdersView({
                   onClick={() => setLocationFilter('all')}
                   className={`px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
                     locationFilter === 'all'
-                      ? 'bg-[#17203F] border border-[#6EE7B7] text-[#86EFAC]'
-                      : 'bg-[#121933] border border-white/10 text-[#B8B5AE] hover:text-[#F5F3EE]'
+                      ? 'bg-[#EDE3D4] border border-[#B85312] text-[#B85312]'
+                      : 'bg-[#FFFDF9] border border-[#DFD3C3] text-[#624B3B] hover:text-[#231108]'
                   }`}
                 >
                   All Locations ({savedOrders.length})
@@ -1893,8 +1893,8 @@ export function OrdersView({
                     onClick={() => setLocationFilter(loc)}
                     className={`px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
                       locationFilter === loc
-                        ? 'bg-[#17203F] border border-[#6EE7B7] text-[#86EFAC]'
-                        : 'bg-[#121933] border border-white/10 text-[#B8B5AE] hover:text-[#F5F3EE]'
+                        ? 'bg-[#EDE3D4] border border-[#B85312] text-[#B85312]'
+                        : 'bg-[#FFFDF9] border border-[#DFD3C3] text-[#624B3B] hover:text-[#231108]'
                     }`}
                   >
                     {loc}
@@ -1905,12 +1905,12 @@ export function OrdersView({
           </div>
 
           {savedBanner && (
-            <div className="p-3.5 bg-[#121933] border border-[#6EE7B7]/40 rounded-xl text-xs text-[#86EFAC] font-medium flex items-center justify-between gap-3">
+            <div className="p-3.5 bg-[#FFFDF9] border border-[#B85312]/45 rounded-xl text-xs text-[#B85312] font-medium flex items-center justify-between gap-3">
               <span>{savedBanner}</span>
               <button
                 type="button"
                 onClick={() => setSavedBanner(null)}
-                className="text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                className="text-[#624B3B] hover:text-[#231108] cursor-pointer"
               >
                 Dismiss
               </button>
@@ -1918,13 +1918,13 @@ export function OrdersView({
           )}
 
           {savedOrderError && !detailSelection && (
-            <div className="p-3.5 bg-[#14532D]/30 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0]">
+            <div className="p-3.5 bg-[#ECFDF5] border border-[#B85312]/45 rounded-xl text-xs text-[#196432]">
               {savedOrderError}
             </div>
           )}
 
           {loadingOrders ? (
-            <p className="text-sm text-[#B8B5AE]">Loading orders...</p>
+            <p className="text-sm text-[#624B3B]">Loading orders...</p>
           ) : (
             <div className="space-y-8">
               {/* Not Placed Orders Section (shown in 'not_placed' tab or when present in 'all') */}
@@ -1933,27 +1933,27 @@ export function OrdersView({
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-base font-semibold text-[#F5F3EE] flex items-center gap-2">
-                          <BookmarkCheck className="w-4 h-4 text-[#86EFAC]" />
+                        <h2 className="text-base font-semibold text-[#231108] flex items-center gap-2">
+                          <BookmarkCheck className="w-4 h-4 text-[#B85312]" />
                           <span>Not Placed Orders</span>
                         </h2>
-                        <p className="text-xs text-[#B8B5AE]">
+                        <p className="text-xs text-[#624B3B]">
                           Stored orders that are not placed, not in transit, and not delivered. Open
                           Order Details to assign a stage.
                         </p>
                       </div>
-                      <span className="text-xs font-mono-data text-[#B8B5AE]">
+                      <span className="text-xs font-mono-data text-[#624B3B]">
                         {filteredSavedOrders.length} stored
                       </span>
                     </div>
 
                     {filteredSavedOrders.length === 0 ? (
-                      <div className="bg-[#121933] border border-white/10 rounded-3xl p-10 text-center space-y-2">
-                        <BookmarkCheck className="w-7 h-7 text-[#86EFAC] mx-auto" />
-                        <p className="text-base font-medium text-[#F5F3EE]">
+                      <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-10 text-center space-y-2">
+                        <BookmarkCheck className="w-7 h-7 text-[#B85312] mx-auto" />
+                        <p className="text-base font-medium text-[#231108]">
                           No unplaced orders stored yet.
                         </p>
-                        <p className="text-sm text-[#B8B5AE] max-w-md mx-auto">
+                        <p className="text-sm text-[#624B3B] max-w-md mx-auto">
                           Add items to your shopping bag and click &ldquo;Store Order&rdquo; to keep
                           orders here (not placed, not in transit, not delivered) until you are ready
                           to assign them.
@@ -1972,23 +1972,23 @@ export function OrdersView({
                 (statusFilter !== 'all' || filteredOrders.length > 0 || filteredSavedOrders.length === 0) && (
                   <div className="space-y-4">
                     {statusFilter === 'all' && filteredSavedOrders.length > 0 && (
-                      <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                        <h2 className="text-base font-semibold text-[#F5F3EE]">
+                      <div className="flex items-center justify-between pt-2 border-t border-[#DFD3C3]">
+                        <h2 className="text-base font-semibold text-[#231108]">
                           Placed, In Transit &amp; Delivered Orders
                         </h2>
-                        <span className="text-xs font-mono-data text-[#B8B5AE]">
+                        <span className="text-xs font-mono-data text-[#624B3B]">
                           {filteredOrders.length} orders
                         </span>
                       </div>
                     )}
 
                     {filteredOrders.length === 0 ? (
-                      <div className="bg-[#121933] border border-white/10 rounded-3xl p-10 text-center space-y-2">
-                        <Package className="w-7 h-7 text-[#86EFAC] mx-auto" />
-                        <p className="text-base font-medium text-[#F5F3EE]">
+                      <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-10 text-center space-y-2">
+                        <Package className="w-7 h-7 text-[#B85312] mx-auto" />
+                        <p className="text-base font-medium text-[#231108]">
                           No orders found in this category.
                         </p>
-                        <p className="text-sm text-[#B8B5AE]">
+                        <p className="text-sm text-[#624B3B]">
                           {isAdmin
                             ? 'Orders placed by customers or moved from Not Placed will appear here with recipient details, payment summaries, and tracking codes.'
                             : 'When you purchase items or move a stored order to Order Placed, it will appear here with live tracking.'}
@@ -2010,40 +2010,40 @@ export function OrdersView({
                           return (
                             <article
                               key={order.id}
-                              className="bg-[#121933] border border-white/10 rounded-2xl p-6 space-y-5 shadow-[0_18px_40px_-15px_rgba(0,0,0,0.45)]"
+                              className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl p-6 space-y-5 shadow-[0_18px_40px_-15px_rgba(0,0,0,0.45)]"
                             >
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#DFD3C3]">
                                 <div>
                                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                                    <span className="font-mono-data font-semibold text-[#231108]">
                                       {order.id}
                                     </span>
-                                    <span className="text-[#8E8B84]">·</span>
-                                    <span className="text-[#B8B5AE]">
+                                    <span className="text-[#7A6252]">·</span>
+                                    <span className="text-[#624B3B]">
                                       {formatOrderDate(order.createdAt)}
                                     </span>
-                                    <span className="text-[#8E8B84]">·</span>
-                                    <span className="font-medium text-[#86EFAC]">{statusLabel}</span>
+                                    <span className="text-[#7A6252]">·</span>
+                                    <span className="font-medium text-[#B85312]">{statusLabel}</span>
                                     {isPendingTracking && (
                                       <>
-                                        <span className="text-[#8E8B84]">·</span>
-                                        <span className="text-[#BBF7D0]">{elapsed.label}</span>
+                                        <span className="text-[#7A6252]">·</span>
+                                        <span className="text-[#196432]">{elapsed.label}</span>
                                       </>
                                     )}
                                   </div>
-                                  <h3 className="mt-1.5 text-lg font-semibold text-[#F5F3EE]">
+                                  <h3 className="mt-1.5 text-lg font-semibold text-[#231108]">
                                     {order.recipientName}{' '}
-                                    <span className="text-sm font-normal text-[#B8B5AE]">
+                                    <span className="text-sm font-normal text-[#624B3B]">
                                       ({order.buyerEmail})
                                     </span>
                                   </h3>
                                 </div>
 
                                 <div className="text-left md:text-right">
-                                  <p className="text-lg font-mono-data font-semibold text-[#F5F3EE]">
+                                  <p className="text-lg font-mono-data font-semibold text-[#231108]">
                                     {formatMoneyFromUsdCents(order.totalUsdCents, currency)}
                                   </p>
-                                  <p className="text-xs text-[#B8B5AE] font-mono-data">
+                                  <p className="text-xs text-[#624B3B] font-mono-data">
                                     Checkout: {order.currency} · USD{' '}
                                     {formatMoneyFromUsdCents(order.totalUsdCents, 'USD')}
                                   </p>
@@ -2052,26 +2052,26 @@ export function OrdersView({
 
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
                                 <div>
-                                  <p className="text-xs uppercase tracking-[0.1em] text-[#B8B5AE] mb-2">
+                                  <p className="text-xs uppercase tracking-[0.1em] text-[#624B3B] mb-2">
                                     Items Ordered
                                   </p>
                                   <ul className="space-y-1.5">
                                     {order.items.map((item, idx) => (
                                       <li
                                         key={`${item.productId}-${idx}`}
-                                        className="flex items-baseline justify-between gap-2 text-xs text-[#F5F3EE]"
+                                        className="flex items-baseline justify-between gap-2 text-xs text-[#231108]"
                                       >
                                         <span>
                                           <strong className="tabular-nums">{item.quantity}×</strong>{' '}
                                           {item.title}
                                           {item.variationLabel && (
-                                            <span className="text-[#86EFAC]">
+                                            <span className="text-[#B85312]">
                                               {' '}
                                               ({item.variationLabel})
                                             </span>
                                           )}
                                         </span>
-                                        <span className="font-mono-data text-[#B8B5AE] shrink-0">
+                                        <span className="font-mono-data text-[#624B3B] shrink-0">
                                           {formatMoneyFromUsdCents(
                                             item.unitPriceUsdCents * item.quantity,
                                             currency
@@ -2083,26 +2083,26 @@ export function OrdersView({
                                 </div>
 
                                 <div>
-                                  <p className="text-xs uppercase tracking-[0.1em] text-[#B8B5AE] mb-2">
+                                  <p className="text-xs uppercase tracking-[0.1em] text-[#624B3B] mb-2">
                                     Delivery Destination
                                   </p>
-                                  <p className="text-xs text-[#F5F3EE] leading-relaxed">
+                                  <p className="text-xs text-[#231108] leading-relaxed">
                                     {order.shippingAddress}
                                     <br />
                                     {order.shippingCity}, {order.shippingPostalCode}
                                     <br />
-                                    <span className="font-medium text-[#86EFAC]">
+                                    <span className="font-medium text-[#B85312]">
                                       {order.shippingCountry}
                                     </span>
                                   </p>
                                 </div>
 
                                 <div>
-                                  <p className="text-xs uppercase tracking-[0.1em] text-[#B8B5AE] mb-2">
+                                  <p className="text-xs uppercase tracking-[0.1em] text-[#624B3B] mb-2">
                                     Payment &amp; Courier
                                   </p>
-                                  <p className="text-xs text-[#F5F3EE] flex items-center gap-1.5">
-                                    <CreditCard className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                  <p className="text-xs text-[#231108] flex items-center gap-1.5">
+                                    <CreditCard className="w-3.5 h-3.5 text-[#B85312]" />
                                     <span>
                                       {order.paymentBrand}{' '}
                                       <span className="font-mono-data">
@@ -2110,16 +2110,16 @@ export function OrdersView({
                                       </span>
                                     </span>
                                   </p>
-                                  <p className="mt-1 text-xs text-[#B8B5AE]">
+                                  <p className="mt-1 text-xs text-[#624B3B]">
                                     {order.carrier} ·{' '}
-                                    <span className="font-mono-data text-[#F5F3EE]">
+                                    <span className="font-mono-data text-[#231108]">
                                       {isPendingTracking
                                         ? 'Tracking Pending (2–3 day window)'
                                         : order.trackingNumber}
                                     </span>
                                   </p>
                                   {order.trackingSentAt ? (
-                                    <p className="mt-1 text-[11px] text-[#86EFAC]">
+                                    <p className="mt-1 text-[11px] text-[#B85312]">
                                       Sent {formatOrderDate(order.trackingSentAt)}
                                     </p>
                                   ) : null}
@@ -2127,23 +2127,23 @@ export function OrdersView({
                               </div>
 
                               {isPrimaryOwner && isComposingTracking && (
-                                <div className="p-4 sm:p-5 bg-[#0B1020] border border-[#6EE7B7]/35 rounded-2xl space-y-3">
+                                <div className="p-4 sm:p-5 bg-[#F5EFE6] border border-[#B85312]/40 rounded-2xl space-y-3">
                                   <div className="flex items-center justify-between gap-2">
-                                    <p className="text-xs font-semibold text-[#86EFAC] flex items-center gap-1.5">
+                                    <p className="text-xs font-semibold text-[#B85312] flex items-center gap-1.5">
                                       <ShieldCheck className="w-4 h-4" />
                                       <span>Owner Only · Send Tracking Number to Buyer</span>
                                     </p>
                                     <button
                                       type="button"
                                       onClick={() => setDraftTrackingCode(generateTrackingSuggestion())}
-                                      className="text-[11px] text-[#86EFAC] hover:underline cursor-pointer"
+                                      className="text-[11px] text-[#B85312] hover:underline cursor-pointer"
                                     >
                                       Generate New Code
                                     </button>
                                   </div>
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <div>
-                                      <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                                      <label className="block text-[11px] text-[#624B3B] mb-1">
                                         Tracking Number
                                       </label>
                                       <input
@@ -2151,11 +2151,11 @@ export function OrdersView({
                                         value={draftTrackingCode}
                                         onChange={(e) => setDraftTrackingCode(e.target.value)}
                                         placeholder="e.g. MRD-482910"
-                                        className="w-full px-3 py-2 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                                        className="w-full px-3 py-2 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                                       />
                                     </div>
                                     <div>
-                                      <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                                      <label className="block text-[11px] text-[#624B3B] mb-1">
                                         Carrier
                                       </label>
                                       <input
@@ -2163,11 +2163,11 @@ export function OrdersView({
                                         value={draftCarrier}
                                         onChange={(e) => setDraftCarrier(e.target.value)}
                                         placeholder="DHL Express International"
-                                        className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                                        className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                                       />
                                     </div>
                                     <div>
-                                      <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                                      <label className="block text-[11px] text-[#624B3B] mb-1">
                                         Estimated Delivery
                                       </label>
                                       <input
@@ -2175,12 +2175,12 @@ export function OrdersView({
                                         value={draftTrackingEta}
                                         onChange={(e) => setDraftTrackingEta(e.target.value)}
                                         placeholder="e.g. Dec 24, 2026"
-                                        className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                                        className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                                       />
                                     </div>
                                   </div>
                                   <div>
-                                    <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                                    <label className="block text-[11px] text-[#624B3B] mb-1">
                                       Dispatch Note for Buyer
                                     </label>
                                     <input
@@ -2189,14 +2189,14 @@ export function OrdersView({
                                       value={draftTrackingNote}
                                       onChange={(e) => setDraftTrackingNote(e.target.value)}
                                       placeholder="Parcel dispatched from origin hub"
-                                      className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                                      className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                                     />
                                   </div>
                                   <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                                     <button
                                       type="button"
                                       onClick={() => setIssuingOrderId(null)}
-                                      className="px-3.5 py-2 text-xs text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                                      className="px-3.5 py-2 text-xs text-[#624B3B] hover:text-[#231108] cursor-pointer"
                                     >
                                       Cancel
                                     </button>
@@ -2204,7 +2204,7 @@ export function OrdersView({
                                       type="button"
                                       disabled={sendingTracking}
                                       onClick={() => void handleSendTrackingNumber(order)}
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
                                     >
                                       <Send className="w-3.5 h-3.5" />
                                       <span>
@@ -2217,16 +2217,16 @@ export function OrdersView({
                                 </div>
                               )}
 
-                              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                              <div className="pt-4 border-t border-[#DFD3C3] flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-3">
                                   <button
                                     type="button"
                                     onClick={() =>
                                       openOrderDetails({ kind: 'placed', id: order.id })
                                     }
-                                    className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-xl cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-xl cursor-pointer"
                                   >
-                                    <Eye className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                    <Eye className="w-3.5 h-3.5 text-[#B85312]" />
                                     <span>Order Details</span>
                                   </button>
 
@@ -2234,7 +2234,7 @@ export function OrdersView({
                                     <button
                                       type="button"
                                       onClick={() => void lookupShipment(order.trackingNumber)}
-                                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#86EFAC] hover:underline cursor-pointer min-h-[40px]"
+                                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B85312] hover:underline cursor-pointer min-h-[40px]"
                                     >
                                       <Truck className="w-3.5 h-3.5" />
                                       <span>View Live Tracking ({order.trackingNumber})</span>
@@ -2249,8 +2249,8 @@ export function OrdersView({
                                       onClick={() => openTrackingComposer(order)}
                                       className={`inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold rounded-xl whitespace-nowrap cursor-pointer ${
                                         isPendingTracking
-                                          ? 'bg-[#6EE7B7] text-[#0B1020] hover:bg-[#93F5CB]'
-                                          : 'bg-[#0B1020] border border-white/15 text-[#F5F3EE] hover:border-[#6EE7B7]'
+                                          ? 'bg-[#B85312] text-white hover:bg-[#A0460E]'
+                                          : 'bg-[#F5EFE6] border border-[#D4C5B2] text-[#231108] hover:border-[#B85312]'
                                       }`}
                                     >
                                       <Send className="w-3.5 h-3.5" />
@@ -2265,8 +2265,8 @@ export function OrdersView({
                                   )}
 
                                   {!isPrimaryOwner && isPendingTracking && (
-                                    <span className="inline-flex items-center gap-1.5 text-xs text-[#B8B5AE]">
-                                      <Lock className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-[#624B3B]">
+                                      <Lock className="w-3.5 h-3.5 text-[#B85312]" />
                                       <span>Owner Only · Awaiting tracking issue (2–3 days)</span>
                                     </span>
                                   )}
@@ -2276,7 +2276,7 @@ export function OrdersView({
                                       type="button"
                                       disabled={advancingOrderId === order.id}
                                       onClick={() => void handleAdvanceMilestone(order)}
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
                                     >
                                       <span>
                                         {advancingOrderId === order.id
@@ -2303,7 +2303,7 @@ export function OrdersView({
       {/* Order Details Modal (Admin Only) */}
       {isAdmin && detailSelection && (detailSavedOrder || detailPlacedOrder) && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#060913]/80 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#231108]/75 backdrop-blur-sm"
           onClick={() => setDetailSelection(null)}
         >
           <div
@@ -2311,28 +2311,28 @@ export function OrdersView({
             aria-modal="true"
             aria-label="Order Details"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-[#121933] border border-white/15 rounded-3xl shadow-[0_32px_90px_-15px_rgba(0,0,0,0.85)]"
+            className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-[#FFFDF9] border border-[#D4C5B2] rounded-3xl shadow-[0_32px_90px_-15px_rgba(0,0,0,0.85)]"
           >
             {detailSavedOrder ? (
               <div className="p-6 sm:p-8 space-y-6">
                 {/* Modal Header */}
-                <div className="flex items-start justify-between gap-4 pb-5 border-b border-white/10">
+                <div className="flex items-start justify-between gap-4 pb-5 border-b border-[#DFD3C3]">
                   <div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                      <span className="font-mono-data font-semibold text-[#231108]">
                         {detailSavedOrder.id}
                       </span>
-                      <span className="text-[#8E8B84]">·</span>
-                      <span className="font-medium text-[#86EFAC]">Not Placed</span>
-                      <span className="text-[#8E8B84]">·</span>
-                      <span className="text-[#D8D4CC]">
+                      <span className="text-[#7A6252]">·</span>
+                      <span className="font-medium text-[#B85312]">Not Placed</span>
+                      <span className="text-[#7A6252]">·</span>
+                      <span className="text-[#4A3527]">
                         Stored in {detailSavedOrder.storageLocation}
                       </span>
                     </div>
-                    <h2 className="mt-1.5 text-2xl font-semibold text-[#F5F3EE]">
+                    <h2 className="mt-1.5 text-2xl font-semibold text-[#231108]">
                       Order Details
                     </h2>
-                    <p className="mt-1 text-xs text-[#B8B5AE]">
+                    <p className="mt-1 text-xs text-[#624B3B]">
                       Saved {formatOrderDate(detailSavedOrder.createdAt)} · Currently not placed, not
                       in transit, and not delivered.
                     </p>
@@ -2341,26 +2341,26 @@ export function OrdersView({
                     type="button"
                     onClick={() => setDetailSelection(null)}
                     aria-label="Close Order Details"
-                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center bg-[#0B1020] border border-white/10 rounded-xl text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl text-[#624B3B] hover:text-[#231108] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {detailError && (
-                  <div className="p-3.5 bg-[#14532D]/30 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0]">
+                  <div className="p-3.5 bg-[#ECFDF5] border border-[#B85312]/45 rounded-xl text-xs text-[#196432]">
                     {detailError}
                   </div>
                 )}
 
                 {/* Add Order Stage Controls */}
-                <div className="p-5 bg-[#0B1020] border border-[#6EE7B7]/30 rounded-2xl space-y-3">
+                <div className="p-5 bg-[#F5EFE6] border border-[#B85312]/35 rounded-2xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs uppercase tracking-[0.12em] text-[#86EFAC] font-medium">
+                      <p className="text-xs uppercase tracking-[0.12em] text-[#B85312] font-medium">
                         Move Order to Stage
                       </p>
-                      <p className="text-xs text-[#B8B5AE] mt-0.5">
+                      <p className="text-xs text-[#624B3B] mt-0.5">
                         {isAdmin
                           ? 'Choose which stage to add this order to right now.'
                           : 'Confirm delivery details and place this order into Order Placed.'}
@@ -2378,8 +2378,8 @@ export function OrdersView({
                           onClick={() => void handlePlaceSavedOrder(detailSavedOrder, stage.key)}
                           className={`p-3.5 min-h-[54px] text-left rounded-xl border transition-all cursor-pointer disabled:opacity-50 ${
                             stage.key === 'order_placed'
-                              ? 'bg-[#6EE7B7] text-[#0B1020] border-[#6EE7B7] hover:bg-[#93F5CB]'
-                              : 'bg-[#121933] text-[#F5F3EE] border-white/15 hover:border-[#6EE7B7]'
+                              ? 'bg-[#B85312] text-white border-[#B85312] hover:bg-[#A0460E]'
+                              : 'bg-[#FFFDF9] text-[#231108] border-[#D4C5B2] hover:border-[#B85312]'
                           }`}
                         >
                           <span className="flex items-center justify-between gap-2 text-xs font-semibold">
@@ -2392,7 +2392,7 @@ export function OrdersView({
                           </span>
                           <span
                             className={`mt-1 block text-[11px] leading-snug ${
-                              stage.key === 'order_placed' ? 'text-[#0B1020]/80' : 'text-[#B8B5AE]'
+                              stage.key === 'order_placed' ? 'text-white/90' : 'text-[#624B3B]'
                             }`}
                           >
                             {stage.description}
@@ -2404,15 +2404,15 @@ export function OrdersView({
                 </div>
 
                 {/* Recipient & Shipping Destination (with inline editor) */}
-                <div className="p-5 bg-[#0B1020] border border-white/10 rounded-2xl space-y-4">
+                <div className="p-5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-2xl space-y-4">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs uppercase tracking-[0.12em] text-[#B8B5AE]">
+                    <p className="text-xs uppercase tracking-[0.12em] text-[#624B3B]">
                       Storage Location &amp; Delivery Destination
                     </p>
                     <button
                       type="button"
                       onClick={() => openEditSavedOrder(detailSavedOrder)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#86EFAC] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B85312] hover:underline cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                       <span>{editingSavedId === detailSavedOrder.id ? 'Close Editor' : 'Edit Details'}</span>
@@ -2423,7 +2423,7 @@ export function OrdersView({
                     <div className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             Storage Location
                           </label>
                           <input
@@ -2431,26 +2431,26 @@ export function OrdersView({
                             maxLength={80}
                             value={draftStorageLocation}
                             onChange={(e) => setDraftStorageLocation(e.target.value)}
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             Payment Method
                           </label>
                           <select
                             value={draftGateway}
                             onChange={(e) => setDraftGateway(e.target.value as PaymentGateway)}
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           >
-                            <option value="Card" className="bg-[#121933]">Card</option>
-                            <option value="GooglePay" className="bg-[#121933]">Google Pay</option>
-                            <option value="ApplePay" className="bg-[#121933]">Apple Pay</option>
-                            <option value="BankWire" className="bg-[#121933]">Bank Wire</option>
+                            <option value="Card" className="bg-[#FFFDF9]">Card</option>
+                            <option value="GooglePay" className="bg-[#FFFDF9]">Google Pay</option>
+                            <option value="ApplePay" className="bg-[#FFFDF9]">Apple Pay</option>
+                            <option value="BankWire" className="bg-[#FFFDF9]">Bank Wire</option>
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             Recipient Full Name
                           </label>
                           <input
@@ -2458,27 +2458,27 @@ export function OrdersView({
                             value={draftRecipient}
                             onChange={(e) => setDraftRecipient(e.target.value)}
                             placeholder="Recipient name"
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             Destination Country
                           </label>
                           <select
                             value={draftCountry}
                             onChange={(e) => setDraftCountry(e.target.value)}
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           >
                             {GLOBAL_DESTINATIONS.map((d) => (
-                              <option key={d.name} value={d.name} className="bg-[#121933]">
+                              <option key={d.name} value={d.name} className="bg-[#FFFDF9]">
                                 {d.name}
                               </option>
                             ))}
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             City / Province
                           </label>
                           <input
@@ -2486,11 +2486,11 @@ export function OrdersView({
                             value={draftCity}
                             onChange={(e) => setDraftCity(e.target.value)}
                             placeholder="City"
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             Postal / ZIP Code
                           </label>
                           <input
@@ -2498,11 +2498,11 @@ export function OrdersView({
                             value={draftPostal}
                             onChange={(e) => setDraftPostal(e.target.value)}
                             placeholder="Postal code"
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                          <label className="block text-[11px] text-[#624B3B] mb-1">
                             Street Address
                           </label>
                           <input
@@ -2510,7 +2510,7 @@ export function OrdersView({
                             value={draftAddress}
                             onChange={(e) => setDraftAddress(e.target.value)}
                             placeholder="Street, apartment, or suite number"
-                            className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                            className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                           />
                         </div>
                       </div>
@@ -2519,7 +2519,7 @@ export function OrdersView({
                           type="button"
                           disabled={savingDraftId === detailSavedOrder.id}
                           onClick={() => void handleSaveDraftChanges(detailSavedOrder)}
-                          className="px-4 py-2 min-h-[38px] bg-[#121933] border border-white/20 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-lg cursor-pointer"
+                          className="px-4 py-2 min-h-[38px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-lg cursor-pointer"
                         >
                           {savingDraftId === detailSavedOrder.id ? 'Saving...' : 'Save Updates'}
                         </button>
@@ -2528,11 +2528,11 @@ export function OrdersView({
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div>
-                        <p className="text-[#B8B5AE]">Recipient &amp; Address</p>
-                        <p className="mt-1 text-[#F5F3EE] font-medium">
+                        <p className="text-[#624B3B]">Recipient &amp; Address</p>
+                        <p className="mt-1 text-[#231108] font-medium">
                           {detailSavedOrder.recipientName || 'Recipient pending'}
                         </p>
-                        <p className="text-[#D8D4CC] mt-0.5 leading-relaxed">
+                        <p className="text-[#4A3527] mt-0.5 leading-relaxed">
                           {detailSavedOrder.shippingAddress || 'Street address pending'}
                           <br />
                           {detailSavedOrder.shippingCity || 'City pending'}
@@ -2540,18 +2540,18 @@ export function OrdersView({
                             ? `, ${detailSavedOrder.shippingPostalCode}`
                             : ''}
                           <br />
-                          <span className="text-[#86EFAC] font-medium">
+                          <span className="text-[#B85312] font-medium">
                             {detailSavedOrder.shippingCountry}
                           </span>
                         </p>
                       </div>
                       <div>
-                        <p className="text-[#B8B5AE]">Location &amp; Payment</p>
-                        <p className="mt-1 text-[#F5F3EE]">
+                        <p className="text-[#624B3B]">Location &amp; Payment</p>
+                        <p className="mt-1 text-[#231108]">
                           Storage: <strong>{detailSavedOrder.storageLocation}</strong>
                         </p>
-                        <p className="mt-1 text-[#D8D4CC] flex items-center gap-1.5">
-                          <CreditCard className="w-3.5 h-3.5 text-[#86EFAC]" />
+                        <p className="mt-1 text-[#4A3527] flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5 text-[#B85312]" />
                           <span>
                             {detailSavedOrder.paymentBrand}
                             {detailSavedOrder.paymentLast4
@@ -2565,48 +2565,48 @@ export function OrdersView({
                 </div>
 
                 {/* Items & Totals */}
-                <div className="p-5 bg-[#0B1020] border border-white/10 rounded-2xl space-y-4">
-                  <p className="text-xs uppercase tracking-[0.12em] text-[#B8B5AE]">
+                <div className="p-5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-2xl space-y-4">
+                  <p className="text-xs uppercase tracking-[0.12em] text-[#624B3B]">
                     Items Breakdown ({detailSavedOrder.items.length})
                   </p>
-                  <div className="divide-y divide-white/10">
+                  <div className="divide-y divide-[#DFD3C3]">
                     {detailSavedOrder.items.map((item, idx) => (
                       <div
                         key={`${item.productId}-${idx}`}
                         className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4 text-xs"
                       >
                         <div>
-                          <p className="text-sm font-medium text-[#F5F3EE]">
+                          <p className="text-sm font-medium text-[#231108]">
                             {item.quantity}× {item.title}
                             {item.variationLabel && (
-                              <span className="text-[#86EFAC]"> ({item.variationLabel})</span>
+                              <span className="text-[#B85312]"> ({item.variationLabel})</span>
                             )}
                           </p>
-                          <p className="text-[#B8B5AE] mt-0.5">
+                          <p className="text-[#624B3B] mt-0.5">
                             Origin: {item.originHub} · Unit{' '}
                             {formatMoneyFromUsdCents(item.unitPriceUsdCents, currency)}
                           </p>
                         </div>
-                        <p className="font-mono-data text-sm font-semibold text-[#F5F3EE] shrink-0">
+                        <p className="font-mono-data text-sm font-semibold text-[#231108] shrink-0">
                           {formatMoneyFromUsdCents(item.unitPriceUsdCents * item.quantity, currency)}
                         </p>
                       </div>
                     ))}
                   </div>
-                  <div className="pt-3 border-t border-white/10 space-y-1.5 text-xs">
-                    <div className="flex justify-between text-[#B8B5AE]">
+                  <div className="pt-3 border-t border-[#DFD3C3] space-y-1.5 text-xs">
+                    <div className="flex justify-between text-[#624B3B]">
                       <span>Subtotal</span>
                       <span className="font-mono-data">
                         {formatMoneyFromUsdCents(detailSavedOrder.subtotalUsdCents, currency)}
                       </span>
                     </div>
-                    <div className="flex justify-between text-[#B8B5AE]">
+                    <div className="flex justify-between text-[#624B3B]">
                       <span>Estimated Shipping</span>
                       <span className="font-mono-data">
                         {formatMoneyFromUsdCents(detailSavedOrder.shippingUsdCents, currency)}
                       </span>
                     </div>
-                    <div className="flex justify-between text-sm font-semibold text-[#F5F3EE] pt-1">
+                    <div className="flex justify-between text-sm font-semibold text-[#231108] pt-1">
                       <span>Total</span>
                       <span className="font-mono-data">
                         {formatMoneyFromUsdCents(detailSavedOrder.totalUsdCents, currency)}
@@ -2619,25 +2619,25 @@ export function OrdersView({
               detailPlacedOrder && (
                 <div className="p-6 sm:p-8 space-y-6">
                   {/* Modal Header */}
-                  <div className="flex items-start justify-between gap-4 pb-5 border-b border-white/10">
+                  <div className="flex items-start justify-between gap-4 pb-5 border-b border-[#DFD3C3]">
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                        <span className="font-mono-data font-semibold text-[#231108]">
                           {detailPlacedOrder.id}
                         </span>
-                        <span className="text-[#8E8B84]">·</span>
-                        <span className="font-medium text-[#86EFAC]">
+                        <span className="text-[#7A6252]">·</span>
+                        <span className="font-medium text-[#B85312]">
                           {getOrderStatusLabel(detailPlacedOrder.status)}
                         </span>
-                        <span className="text-[#8E8B84]">·</span>
-                        <span className="font-mono-data text-[#D8D4CC]">
+                        <span className="text-[#7A6252]">·</span>
+                        <span className="font-mono-data text-[#4A3527]">
                           {detailPlacedOrder.trackingNumber}
                         </span>
                       </div>
-                      <h2 className="mt-1.5 text-2xl font-semibold text-[#F5F3EE]">
+                      <h2 className="mt-1.5 text-2xl font-semibold text-[#231108]">
                         Order Details
                       </h2>
-                      <p className="mt-1 text-xs text-[#B8B5AE]">
+                      <p className="mt-1 text-xs text-[#624B3B]">
                         Placed {formatOrderDate(detailPlacedOrder.createdAt)} ·{' '}
                         {detailPlacedOrder.carrier}
                       </p>
@@ -2646,29 +2646,29 @@ export function OrdersView({
                       type="button"
                       onClick={() => setDetailSelection(null)}
                       aria-label="Close Order Details"
-                      className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center bg-[#0B1020] border border-white/10 rounded-xl text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                      className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl text-[#624B3B] hover:text-[#231108] cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
                   {detailError && (
-                    <div className="p-3.5 bg-[#14532D]/30 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0]">
+                    <div className="p-3.5 bg-[#ECFDF5] border border-[#B85312]/45 rounded-xl text-xs text-[#196432]">
                       {detailError}
                     </div>
                   )}
 
                   {/* Owner-Only Tracking Number Issuance (2–3 Day Window) */}
                   {isAdmin && (
-                    <div className="p-5 bg-[#0B1020] border border-[#6EE7B7]/30 rounded-2xl space-y-4">
+                    <div className="p-5 bg-[#F5EFE6] border border-[#B85312]/35 rounded-2xl space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs uppercase tracking-[0.12em] text-[#86EFAC] font-medium">
+                          <p className="text-xs uppercase tracking-[0.12em] text-[#B85312] font-medium">
                             {isPrimaryOwner
                               ? 'Owner Only · Send Tracking Number to Buyer'
                               : 'Tracking Authorization'}
                           </p>
-                          <p className="text-xs text-[#B8B5AE] mt-0.5">
+                          <p className="text-xs text-[#624B3B] mt-0.5">
                             {detailPlacedOrder.trackingNumber === 'PENDING'
                               ? formatOrderElapsedDays(detailPlacedOrder.createdAt).label
                               : `Tracking ${detailPlacedOrder.trackingNumber} is active.${
@@ -2683,9 +2683,9 @@ export function OrdersView({
                           <button
                             type="button"
                             onClick={() => openTrackingComposer(detailPlacedOrder)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#121933] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-xl cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-xl cursor-pointer"
                           >
-                            <Send className="w-3.5 h-3.5 text-[#86EFAC]" />
+                            <Send className="w-3.5 h-3.5 text-[#B85312]" />
                             <span>
                               {issuingOrderId === detailPlacedOrder.id
                                 ? 'Close Form'
@@ -2698,8 +2698,8 @@ export function OrdersView({
                       </div>
 
                       {!isPrimaryOwner && detailPlacedOrder.trackingNumber === 'PENDING' && (
-                        <p className="text-xs text-[#B8B5AE] flex items-center gap-2">
-                          <Lock className="w-4 h-4 text-[#86EFAC] shrink-0" />
+                        <p className="text-xs text-[#624B3B] flex items-center gap-2">
+                          <Lock className="w-4 h-4 text-[#B85312] shrink-0" />
                           <span>
                             Only the primary store owner (ranawasif0039@gmail.com) can issue and send the buyer&apos;s tracking number after 2–3 days.
                           </span>
@@ -2707,10 +2707,10 @@ export function OrdersView({
                       )}
 
                       {isPrimaryOwner && issuingOrderId === detailPlacedOrder.id && (
-                        <div className="space-y-3 pt-2 border-t border-white/10">
+                        <div className="space-y-3 pt-2 border-t border-[#DFD3C3]">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                              <label className="block text-[11px] text-[#624B3B] mb-1">
                                 Tracking Number
                               </label>
                               <input
@@ -2718,34 +2718,34 @@ export function OrdersView({
                                 value={draftTrackingCode}
                                 onChange={(e) => setDraftTrackingCode(e.target.value)}
                                 placeholder="MRD-123456"
-                                className="w-full px-3 py-2 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                                className="w-full px-3 py-2 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                              <label className="block text-[11px] text-[#624B3B] mb-1">
                                 Carrier
                               </label>
                               <input
                                 type="text"
                                 value={draftCarrier}
                                 onChange={(e) => setDraftCarrier(e.target.value)}
-                                className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                                className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                              <label className="block text-[11px] text-[#624B3B] mb-1">
                                 Estimated Delivery
                               </label>
                               <input
                                 type="text"
                                 value={draftTrackingEta}
                                 onChange={(e) => setDraftTrackingEta(e.target.value)}
-                                className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                                className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                               />
                             </div>
                           </div>
                           <div>
-                            <label className="block text-[11px] text-[#B8B5AE] mb-1">
+                            <label className="block text-[11px] text-[#624B3B] mb-1">
                               Buyer Dispatch Note
                             </label>
                             <input
@@ -2753,14 +2753,14 @@ export function OrdersView({
                               maxLength={200}
                               value={draftTrackingNote}
                               onChange={(e) => setDraftTrackingNote(e.target.value)}
-                              className="w-full px-3 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl"
+                              className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl"
                             />
                           </div>
                           <div className="flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setDraftTrackingCode(generateTrackingSuggestion())}
-                              className="px-3 py-2 text-xs text-[#86EFAC] hover:underline cursor-pointer"
+                              className="px-3 py-2 text-xs text-[#B85312] hover:underline cursor-pointer"
                             >
                               New Code
                             </button>
@@ -2768,7 +2768,7 @@ export function OrdersView({
                               type="button"
                               disabled={sendingTracking}
                               onClick={() => void handleSendTrackingNumber(detailPlacedOrder)}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
                             >
                               <Send className="w-3.5 h-3.5" />
                               <span>
@@ -2783,19 +2783,19 @@ export function OrdersView({
 
                   {/* Assign / Move Order Stage Controls */}
                   {isAdmin && (
-                    <div className="p-5 bg-[#0B1020] border border-[#6EE7B7]/30 rounded-2xl space-y-3">
+                    <div className="p-5 bg-[#F5EFE6] border border-[#B85312]/35 rounded-2xl space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs uppercase tracking-[0.12em] text-[#86EFAC] font-medium">
+                          <p className="text-xs uppercase tracking-[0.12em] text-[#B85312] font-medium">
                             Add / Move Order Stage
                           </p>
-                          <p className="text-xs text-[#B8B5AE] mt-0.5">
+                          <p className="text-xs text-[#624B3B] mt-0.5">
                             {detailPlacedOrder.trackingNumber === 'PENDING'
                               ? 'Send the tracking number above before moving this order to In Transit or Delivered.'
                               : 'Assign this order directly to Order Placed, In Transit, or Delivered.'}
                           </p>
                         </div>
-                        <span className="text-xs font-mono-data text-[#F5F3EE]">
+                        <span className="text-xs font-mono-data text-[#231108]">
                           Current: {getOrderStatusLabel(detailPlacedOrder.status)}
                         </span>
                       </div>
@@ -2827,10 +2827,10 @@ export function OrdersView({
                               onClick={() => void handleSetOrderStage(detailPlacedOrder, stage.key)}
                               className={`p-3.5 min-h-[54px] text-left rounded-xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-default ${
                                 isCurrent
-                                  ? 'bg-[#6EE7B7] text-[#0B1020] border-[#6EE7B7]'
+                                  ? 'bg-[#B85312] text-white border-[#B85312]'
                                   : isInBucket
-                                    ? 'bg-[#17203F] text-[#F5F3EE] border-[#6EE7B7]/60 hover:border-[#6EE7B7]'
-                                    : 'bg-[#121933] text-[#F5F3EE] border-white/15 hover:border-[#6EE7B7]'
+                                    ? 'bg-[#EDE3D4] text-[#231108] border-[#B85312]/70 hover:border-[#B85312]'
+                                    : 'bg-[#FFFDF9] text-[#231108] border-[#D4C5B2] hover:border-[#B85312]'
                               }`}
                             >
                               <span className="flex items-center justify-between gap-2 text-xs font-semibold">
@@ -2849,7 +2849,7 @@ export function OrdersView({
                               </span>
                               <span
                                 className={`mt-1 block text-[11px] leading-snug ${
-                                  isCurrent ? 'text-[#0B1020]/80' : 'text-[#B8B5AE]'
+                                  isCurrent ? 'text-white/90' : 'text-[#624B3B]'
                                 }`}
                               >
                                 {stage.description}
@@ -2862,42 +2862,42 @@ export function OrdersView({
                   )}
 
                   {/* Recipient, Payment & Tracking Summary */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-5 bg-[#0B1020] border border-white/10 rounded-2xl text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-2xl text-xs">
                     <div>
-                      <p className="uppercase tracking-[0.1em] text-[#B8B5AE]">
+                      <p className="uppercase tracking-[0.1em] text-[#624B3B]">
                         Recipient &amp; Destination
                       </p>
-                      <p className="mt-1.5 text-sm font-semibold text-[#F5F3EE]">
+                      <p className="mt-1.5 text-sm font-semibold text-[#231108]">
                         {detailPlacedOrder.recipientName}
                       </p>
-                      <p className="text-[#B8B5AE]">{detailPlacedOrder.buyerEmail}</p>
-                      <p className="mt-2 text-[#D8D4CC] leading-relaxed">
+                      <p className="text-[#624B3B]">{detailPlacedOrder.buyerEmail}</p>
+                      <p className="mt-2 text-[#4A3527] leading-relaxed">
                         {detailPlacedOrder.shippingAddress}
                         <br />
                         {detailPlacedOrder.shippingCity}, {detailPlacedOrder.shippingPostalCode}
                         <br />
-                        <span className="font-medium text-[#86EFAC]">
+                        <span className="font-medium text-[#B85312]">
                           {detailPlacedOrder.shippingCountry}
                         </span>
                       </p>
                     </div>
 
                     <div>
-                      <p className="uppercase tracking-[0.1em] text-[#B8B5AE]">
+                      <p className="uppercase tracking-[0.1em] text-[#624B3B]">
                         Payment &amp; Tracking
                       </p>
-                      <p className="mt-1.5 text-sm text-[#F5F3EE] flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-[#86EFAC]" />
+                      <p className="mt-1.5 text-sm text-[#231108] flex items-center gap-1.5">
+                        <CreditCard className="w-4 h-4 text-[#B85312]" />
                         <span>
                           {detailPlacedOrder.paymentBrand} •••• {detailPlacedOrder.paymentLast4}
                         </span>
                       </p>
-                      <p className="mt-2 text-[#D8D4CC]">
-                        Courier: <strong className="text-[#F5F3EE]">{detailPlacedOrder.carrier}</strong>
+                      <p className="mt-2 text-[#4A3527]">
+                        Courier: <strong className="text-[#231108]">{detailPlacedOrder.carrier}</strong>
                       </p>
-                      <p className="mt-1 text-[#D8D4CC]">
+                      <p className="mt-1 text-[#4A3527]">
                         Tracking:{' '}
-                        <span className="font-mono-data text-[#F5F3EE]">
+                        <span className="font-mono-data text-[#231108]">
                           {detailPlacedOrder.trackingNumber === 'PENDING'
                             ? 'Pending (Owner sends in 2–3 days)'
                             : detailPlacedOrder.trackingNumber}
@@ -2910,7 +2910,7 @@ export function OrdersView({
                             void lookupShipment(detailPlacedOrder.trackingNumber);
                             setDetailSelection(null);
                           }}
-                          className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#86EFAC] hover:underline cursor-pointer"
+                          className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#B85312] hover:underline cursor-pointer"
                         >
                           <Truck className="w-3.5 h-3.5" />
                           <span>Open Live Milestone Timeline</span>
@@ -2920,29 +2920,29 @@ export function OrdersView({
                   </div>
 
                   {/* Items & Totals */}
-                  <div className="p-5 bg-[#0B1020] border border-white/10 rounded-2xl space-y-4">
-                    <p className="text-xs uppercase tracking-[0.12em] text-[#B8B5AE]">
+                  <div className="p-5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-2xl space-y-4">
+                    <p className="text-xs uppercase tracking-[0.12em] text-[#624B3B]">
                       Items Breakdown ({detailPlacedOrder.items.length})
                     </p>
-                    <div className="divide-y divide-white/10">
+                    <div className="divide-y divide-[#DFD3C3]">
                       {detailPlacedOrder.items.map((item, idx) => (
                         <div
                           key={`${item.productId}-${idx}`}
                           className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-4 text-xs"
                         >
                           <div>
-                            <p className="text-sm font-medium text-[#F5F3EE]">
+                            <p className="text-sm font-medium text-[#231108]">
                               {item.quantity}× {item.title}
                               {item.variationLabel && (
-                                <span className="text-[#86EFAC]"> ({item.variationLabel})</span>
+                                <span className="text-[#B85312]"> ({item.variationLabel})</span>
                               )}
                             </p>
-                            <p className="text-[#B8B5AE] mt-0.5">
+                            <p className="text-[#624B3B] mt-0.5">
                               Origin: {item.originHub} · Unit{' '}
                               {formatMoneyFromUsdCents(item.unitPriceUsdCents, currency)}
                             </p>
                           </div>
-                          <p className="font-mono-data text-sm font-semibold text-[#F5F3EE] shrink-0">
+                          <p className="font-mono-data text-sm font-semibold text-[#231108] shrink-0">
                             {formatMoneyFromUsdCents(
                               item.unitPriceUsdCents * item.quantity,
                               currency
@@ -2951,20 +2951,20 @@ export function OrdersView({
                         </div>
                       ))}
                     </div>
-                    <div className="pt-3 border-t border-white/10 space-y-1.5 text-xs">
-                      <div className="flex justify-between text-[#B8B5AE]">
+                    <div className="pt-3 border-t border-[#DFD3C3] space-y-1.5 text-xs">
+                      <div className="flex justify-between text-[#624B3B]">
                         <span>Subtotal</span>
                         <span className="font-mono-data">
                           {formatMoneyFromUsdCents(detailPlacedOrder.subtotalUsdCents, currency)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[#B8B5AE]">
+                      <div className="flex justify-between text-[#624B3B]">
                         <span>Global Shipping</span>
                         <span className="font-mono-data">
                           {formatMoneyFromUsdCents(detailPlacedOrder.shippingUsdCents, currency)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-sm font-semibold text-[#F5F3EE] pt-1">
+                      <div className="flex justify-between text-sm font-semibold text-[#231108] pt-1">
                         <span>Total ({detailPlacedOrder.currency} checkout)</span>
                         <span className="font-mono-data">
                           {formatMoneyFromUsdCents(detailPlacedOrder.totalUsdCents, currency)}

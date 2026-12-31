@@ -51,6 +51,21 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 6 && id.size() <= 160 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidUserDocId(id) {
+      return isValidId(id) || isValidEmailDocId(id);
+    }
+
+    function isUserDocOwner(userId) {
+      return isSignedIn() && (
+        request.auth.uid == userId ||
+        (request.auth.token.email_verified == true && request.auth.token.email is string && request.auth.token.email.lower() == userId)
+      );
+    }
+
     function isValidCurrency(code) {
       return code in ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'PKR', 'AED', 'SGD', 'CHF'];
     }
@@ -455,90 +470,100 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow get: if isValidUserDocId(userId) && (isUserDocOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isVerifiedUser()
-        && isValidId(userId)
-        && isOwner(userId)
+        && isValidUserDocId(userId)
+        && isUserDocOwner(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
+        && (!isValidEmailDocId(userId) || incoming().email.lower() == userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (incoming().role == 'customer' || isAdmin());
       allow update: if isVerifiedUser()
-        && isValidId(userId)
+        && isValidUserDocId(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredCurrency', 'defaultCountry', 'defaultCity', 'defaultAddress', 'defaultPostalCode', 'contactNumber', 'gmailVerified', 'verifiedEmail', 'role', 'updatedAt'])) ||
-          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredCurrency', 'defaultCountry', 'defaultCity', 'defaultAddress', 'defaultPostalCode', 'contactNumber', 'gmailVerified', 'verifiedEmail', 'updatedAt']))
+          (isUserDocOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredCurrency', 'defaultCountry', 'defaultCity', 'defaultAddress', 'defaultPostalCode', 'contactNumber', 'gmailVerified', 'verifiedEmail', 'updatedAt']))
         );
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if isValidUserDocId(userId) && (
+        isAdmin() ||
+        (
+          isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && request.auth.token.email is string
+          && exists(/databases/$(database)/documents/users/$(request.auth.token.email.lower()))
+        )
+      );
 
       // Saved Payment Cards (strictly owner-only)
       match /paymentMethods/{cardId} {
-        allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
+        allow get: if isValidUserDocId(userId) && isValidId(cardId) && isUserDocOwner(userId);
+        allow list: if isValidUserDocId(userId) && isUserDocOwner(userId);
         allow create: if isVerifiedUser()
-          && isValidId(userId) && isValidId(cardId)
-          && isOwner(userId)
+          && isValidUserDocId(userId) && isValidId(cardId)
+          && isUserDocOwner(userId)
           && isValidPaymentMethod(incoming())
           && incoming().ownerId == request.auth.uid
           && incoming().createdAt == request.time;
         allow update: if isVerifiedUser()
-          && isValidId(userId) && isValidId(cardId)
-          && isOwner(userId)
+          && isValidUserDocId(userId) && isValidId(cardId)
+          && isUserDocOwner(userId)
           && isValidPaymentMethod(incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['isDefault', 'expMonth', 'expYear', 'cardholderName']);
-        allow delete: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+        allow delete: if isValidUserDocId(userId) && isValidId(cardId) && isUserDocOwner(userId);
       }
 
       // Merchant Receiving Payout Cards (strictly admin owner-only)
       match /payoutMethods/{payoutId} {
-        allow get: if isValidId(userId) && isValidId(payoutId) && isOwner(userId) && isAdmin();
-        allow list: if isValidId(userId) && isOwner(userId) && isAdmin();
+        allow get: if isValidUserDocId(userId) && isValidId(payoutId) && isUserDocOwner(userId) && isAdmin();
+        allow list: if isValidUserDocId(userId) && isUserDocOwner(userId) && isAdmin();
         allow create: if isVerifiedUser()
-          && isValidId(userId) && isValidId(payoutId)
-          && isOwner(userId)
+          && isValidUserDocId(userId) && isValidId(payoutId)
+          && isUserDocOwner(userId)
           && isAdmin()
           && isValidPayoutMethod(incoming())
           && incoming().ownerId == request.auth.uid
           && incoming().createdAt == request.time;
         allow update: if isVerifiedUser()
-          && isValidId(userId) && isValidId(payoutId)
-          && isOwner(userId)
+          && isValidUserDocId(userId) && isValidId(payoutId)
+          && isUserDocOwner(userId)
           && isAdmin()
           && isValidPayoutMethod(incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['isDefault', 'settlementCurrency', 'holderName']);
-        allow delete: if isValidId(userId) && isValidId(payoutId) && isOwner(userId) && isAdmin();
+        allow delete: if isValidUserDocId(userId) && isValidId(payoutId) && isUserDocOwner(userId) && isAdmin();
       }
 
       // Saved / Queued Orders stored in user-specific vault before placement
       match /savedOrders/{savedOrderId} {
-        allow get: if isValidId(userId) && isValidId(savedOrderId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
+        allow get: if isValidUserDocId(userId) && isValidId(savedOrderId) && isUserDocOwner(userId);
+        allow list: if isValidUserDocId(userId) && isUserDocOwner(userId);
         allow create: if isVerifiedUser()
-          && isValidId(userId) && isValidId(savedOrderId)
-          && isOwner(userId)
+          && isValidUserDocId(userId) && isValidId(savedOrderId)
+          && isUserDocOwner(userId)
           && isValidSavedOrder(incoming())
           && incoming().ownerId == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isVerifiedUser()
-          && isValidId(userId) && isValidId(savedOrderId)
-          && isOwner(userId)
+          && isValidUserDocId(userId) && isValidId(savedOrderId)
+          && isUserDocOwner(userId)
           && isValidSavedOrder(incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['storageLocation', 'recipientName', 'shippingCountry', 'shippingCity', 'shippingAddress', 'shippingPostalCode', 'paymentGateway', 'paymentBrand', 'paymentLast4', 'currency', 'shippingUsdCents', 'totalUsdCents', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(savedOrderId) && isOwner(userId);
+        allow delete: if isValidUserDocId(userId) && isValidId(savedOrderId) && isUserDocOwner(userId);
       }
     }
 

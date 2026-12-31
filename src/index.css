@@ -2,10 +2,23 @@
 
 @layer base {
   :root {
-    --font-display: 'Fraunces', Georgia, serif;
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    color-scheme: dark;
+    --leather-bar: #4A2310;
+    --leather-deep: #2E1609;
+    --leather-glow: #8A4B20;
+    --stitch-cream: rgba(242, 214, 179, 0.72);
+    --parchment: #F5EFE6;
+    --parchment-card: #FFFDF9;
+    --parchment-border: #DFD3C3;
+    --espresso: #231108;
+    --cocoa: #624B3B;
+    --amber-cta: #B85312;
+    --amber-cta-hover: #A0460E;
+    --forest-cta: #1F7A3E;
+    --forest-cta-hover: #196432;
+    color-scheme: light;
   }
 
   html {
@@ -15,24 +28,20 @@
 
   body {
     font-family: var(--font-sans);
-    font-style: italic;
-    background-color: #0B1020;
-    color: #F5F3EE;
-    letter-spacing: 0.005em;
+    font-style: normal;
+    background-color: var(--parchment);
+    color: var(--espresso);
     -webkit-tap-highlight-color: transparent;
   }
 
   button, a, select, input, textarea {
     touch-action: manipulation;
-    font-style: italic;
-  }
-
-  h1, h2, .font-display, .text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl {
     font-style: normal;
   }
 
   h1, h2, .font-display {
     font-family: var(--font-display);
+    font-style: normal;
   }
 
   .font-mono-data {
@@ -45,12 +54,41 @@
   font-variant-numeric: tabular-nums;
 }
 
-.coral-glow {
-  background: radial-gradient(circle at 70% 25%, rgba(110, 231, 183, 0.16), transparent 58%);
+.leather-hero {
+  position: relative;
+  background-color: #3B1A09;
+  background-image:
+    radial-gradient(ellipse 70% 85% at 72% 45%, rgba(145, 78, 30, 0.62), rgba(102, 49, 17, 0.25) 50%, transparent 78%),
+    linear-gradient(135deg, #4E240E 0%, #3A1A09 42%, #2B1206 100%);
+  background-size: 115% 115%;
+  animation: leather-glow-drift 16s ease-in-out infinite alternate;
 }
 
-.coral-glow-center {
-  background: radial-gradient(ellipse at 50% 0%, rgba(110, 231, 183, 0.18), transparent 65%);
+.stitch-frame {
+  border: 1.5px dashed rgba(242, 214, 179, 0.72);
+  border-radius: 14px;
+}
+
+@keyframes leather-glow-drift {
+  0% {
+    background-position: 45% 40%;
+  }
+  100% {
+    background-position: 58% 52%;
+  }
+}
+
+@keyframes loading-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-loading-shimmer {
+  animation: loading-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

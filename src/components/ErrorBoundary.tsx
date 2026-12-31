@@ -30,14 +30,14 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0B1020] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#121933] border border-white/10 rounded-2xl p-8 space-y-4 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.6)]">
-            <h2 className="text-xl font-semibold text-[#F5F3EE]">Something went wrong</h2>
-            <p className="text-sm text-[#B8B5AE] leading-relaxed">{this.state.message}</p>
+        <div className="min-h-screen bg-[#F5EFE6] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#FFFDF9] border border-[#DFD3C3] rounded-xl p-8 space-y-4 shadow-lg">
+            <h2 className="text-xl font-bold text-[#231108]">Something went wrong</h2>
+            <p className="text-sm text-[#624B3B] leading-relaxed">{this.state.message}</p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="px-5 py-3 bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+              className="px-5 py-3 bg-[#B85312] text-white text-xs font-semibold rounded-[4px] hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
             >
               Return to Storefront
             </button>

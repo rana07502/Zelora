@@ -1,11 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
-  ArrowRight,
-  ArrowUpRight,
   BarChart3,
   Globe,
-  KeyRound,
   MessageSquare,
   MessagesSquare,
   Package,
@@ -16,10 +13,8 @@ import {
   Store,
   User,
 } from 'lucide-react';
-import { AccountVerificationGate } from './components/AccountVerificationGate';
 import { AccountView } from './components/AccountView';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
-import { CreatorStudioView } from './components/CreatorStudioView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedbackView } from './components/FeedbackView';
 import { FirebaseProvider, useMarketplaceAuth } from './components/FirebaseProvider';
@@ -30,15 +25,14 @@ import { OverviewView } from './components/OverviewView';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductVisual } from './components/ProductVisual';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SignInModal } from './components/SignInModal';
 import { VendorHubView } from './components/VendorHubView';
-import { HERO_IMAGE_URL } from './data/catalogSeed';
 import {
   CURRENCIES,
   CURRENCY_LIST,
   formatMoneyFromUsdCents,
   GLOBAL_DESTINATIONS,
 } from './lib/currency';
-import { computeRecommendations } from './lib/recommendations';
 import type {
   CartItem,
   ChatLaunchTarget,
@@ -55,7 +49,6 @@ type ActiveView =
   | 'vendor'
   | 'messages'
   | 'feedback'
-  | 'creator'
   | 'account';
 
 const CATEGORY_TABS: ('All' | ProductCategory)[] = [
@@ -68,83 +61,30 @@ const CATEGORY_TABS: ('All' | ProductCategory)[] = [
   'Home Objects',
 ];
 
-const QUICK_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'JPY', 'PKR', 'AED'];
-
-const IN_USE_SCENES: {
-  title: string;
-  location: string;
-  caption: string;
-  category: ProductCategory;
-  imageUrl: string;
-  spanClass: string;
-}[] = [
-  {
-    title: 'Architectural Desk Lighting in Daily Studio Use',
-    location: 'Copenhagen & London Workspaces',
-    caption:
-      'Machined brass task lamps paired with tactile oak desks—priced in your local currency with automatic regional voltage specs.',
-    category: 'Lighting',
-    imageUrl: '/src/assets/images/product_brass_lamp_1797071159107.jpg',
-    spanClass: 'lg:col-span-6',
-  },
-  {
-    title: 'Reference Studio Acoustics',
-    location: 'Tokyo Listening Rooms',
-    caption: 'Closed-back planar craftsmanship delivered pre-cleared via express air courier.',
-    category: 'Audio',
-    imageUrl: '/src/assets/images/product_studio_headphones_1797071157025.jpg',
-    spanClass: 'lg:col-span-3',
-  },
-  {
-    title: 'Full-Grain Cabin Carry',
-    location: 'Milan to New York Routes',
-    caption: 'Vegetable-tanned travel weekender built for carry-on overhead compartments.',
-    category: 'Travel Carry',
-    imageUrl: '/src/assets/images/product_italian_weekender_1797071159287.jpg',
-    spanClass: 'lg:col-span-3',
-  },
-];
-
-const PLACEHOLDER_TESTIMONIALS = [
-  {
-    name: 'Tariq Mahmood',
-    role: 'Industrial Product Buyer',
-    city: 'Lahore, Pakistan',
-    quote:
-      'Placeholder testimonial: Previously I avoided overseas boutiques because hidden FX fees broke our studio budget. Seeing totals in PKR upfront and tracking customs milestones through delivery made cross-border ordering effortless.',
-  },
-  {
-    name: 'Claire Vance',
-    role: 'Principal Interior Architect',
-    city: 'London, United Kingdom',
-    quote:
-      'Placeholder testimonial: Sourcing lighting and ceramics across three continents used to mean juggling wire transfers. Checking out in GBP with a saved international card cut procurement time in half.',
-  },
-  {
-    name: 'Kenji Sato',
-    role: 'Independent Atelier Founder',
-    city: 'Kyoto, Japan',
-    quote:
-      'Placeholder testimonial: Listing limited ceramic batches in USD while letting buyers settle in their own local currency doubled our inquiries from Europe and North America within two months.',
-  },
-];
-
 const REVEAL_TRANSITION = {
-  duration: 0.45,
+  duration: 0.42,
   ease: [0.16, 1, 0.3, 1] as const,
+};
+
+const VIEW_TRANSITION = {
+  duration: 0.22,
+  ease: [0.16, 1, 0.3, 1] as const,
+};
+
+const TAB_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 34,
 };
 
 function MarketplaceShell() {
   const {
-    authReady,
-    profileLoading,
     firebaseUser,
     userProfile,
     isAccountVerified,
     isAdmin,
     products,
     productsLoading,
-    signInWithGoogle,
     updatePreferredCurrency,
   } = useMarketplaceAuth();
 
@@ -183,6 +123,13 @@ function MarketplaceShell() {
   const [ordersTab, setOrdersTab] = useState<'placed' | 'saved'>('placed');
   const [chatLaunchTarget, setChatLaunchTarget] = useState<ChatLaunchTarget | null>(null);
 
+  // Sign-in / verification prompt (only triggered when buying or opening account-protected views)
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [signInReason, setSignInReason] = useState<string | null>(null);
+  const [pendingAfterAuth, setPendingAfterAuth] = useState<
+    null | { type: 'checkout' } | { type: 'view'; view: ActiveView }
+  >(null);
+
   useEffect(() => {
     if (userProfile?.preferredCurrency) {
       setCurrency(userProfile.preferredCurrency);
@@ -217,7 +164,9 @@ function MarketplaceShell() {
 
   const openProductDetail = (product: Product) => {
     setActiveProduct(product);
-    setViewedProductIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 15));
+    setViewedProductIds((prev) =>
+      [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 15)
+    );
   };
 
   const getCartKey = (productId: string, variationId?: string) =>
@@ -239,7 +188,9 @@ function MarketplaceShell() {
       }
       return [...prev, { product, variation, quantity: qty }];
     });
-    setViewedProductIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 15));
+    setViewedProductIds((prev) =>
+      [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 15)
+    );
   };
 
   const updateCartQty = (cartKey: string, qty: number) => {
@@ -263,6 +214,70 @@ function MarketplaceShell() {
       prev.filter((item) => getCartKey(item.product.id, item.variation?.id) !== cartKey)
     );
   };
+
+  const requireSignIn = useCallback(
+    (
+      reason: string,
+      after?: { type: 'checkout' } | { type: 'view'; view: ActiveView }
+    ) => {
+      setSignInReason(reason);
+      setPendingAfterAuth(after || null);
+      setSignInOpen(true);
+    },
+    []
+  );
+
+  const handleAuthReady = useCallback(() => {
+    const next = pendingAfterAuth;
+    setSignInOpen(false);
+    setSignInReason(null);
+    setPendingAfterAuth(null);
+    if (next?.type === 'checkout') {
+      setBagInitialStep('checkout');
+      setBagOpen(true);
+    } else if (next?.type === 'view') {
+      setActiveView(next.view);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [pendingAfterAuth]);
+
+  const navigateTo = useCallback(
+    (view: ActiveView) => {
+      if (view === 'shop' || view === 'account') {
+        setActiveView(view);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (!firebaseUser || !isAccountVerified) {
+        requireSignIn(
+          view === 'messages'
+            ? 'Sign in to chat with the store.'
+            : view === 'orders'
+              ? 'Sign in to track and manage your orders.'
+              : 'Sign in to continue.',
+          { type: 'view', view }
+        );
+        return;
+      }
+      setActiveView(view);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [firebaseUser, isAccountVerified, requireSignIn]
+  );
+
+  const handleBuyNow = useCallback(
+    (product: Product, qty = 1, variation?: ProductVariation) => {
+      addToCart(product, qty, variation);
+      setActiveProduct(null);
+      if (!firebaseUser || !isAccountVerified) {
+        requireSignIn('Sign in to complete your purchase.', { type: 'checkout' });
+        return;
+      }
+      setBagInitialStep('checkout');
+      setBagOpen(true);
+    },
+    [firebaseUser, isAccountVerified, requireSignIn]
+  );
 
   const scrollToCatalog = (category?: 'All' | ProductCategory) => {
     if (category) {
@@ -290,447 +305,295 @@ function MarketplaceShell() {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  const recommendations = useMemo(
-    () =>
-      computeRecommendations({
-        allProducts: products,
-        viewedProductIds,
-        cartItems,
-        currency,
-        limit: 4,
-      }),
-    [products, viewedProductIds, cartItems, currency]
-  );
-
   const totalBagCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  if (!authReady || (firebaseUser && profileLoading)) {
-    return (
-      <div className="min-h-screen bg-[#0B1020] text-[#F5F3EE] flex items-center justify-center px-6">
-        <div className="text-center space-y-3">
-          <p className="font-display text-2xl font-semibold text-[#F5F3EE]">Meridian</p>
-          <p className="text-xs text-[#B8B5AE]">Checking account verification...</p>
-        </div>
-      </div>
-    );
-  }
+  const desktopNavItems: [ActiveView, string][] = isAdmin
+    ? [
+        ['shop', 'Items'],
+        ['overview', 'Overview'],
+        ['orders', 'Orders'],
+        ['vendor', 'Listings'],
+        ['messages', 'Messages'],
+      ]
+    : [
+        ['shop', 'Items'],
+        ['orders', 'Track Order'],
+        ['messages', 'Messages'],
+        ['feedback', 'Feedback'],
+      ];
 
-  if (!isAccountVerified) {
-    return <AccountVerificationGate />;
-  }
+  const mobileNavItems = isAdmin
+    ? ([
+        { key: 'shop', label: 'Items', Icon: Store },
+        { key: 'overview', label: 'Overview', Icon: BarChart3 },
+        { key: 'orders', label: 'Orders', Icon: Package },
+        { key: 'vendor', label: 'Listings', Icon: PlusSquare },
+        { key: 'messages', label: 'Chat', Icon: MessagesSquare },
+        { key: 'account', label: 'Account', Icon: User },
+      ] as const)
+    : ([
+        { key: 'shop', label: 'Items', Icon: Store },
+        { key: 'orders', label: 'Orders', Icon: Package },
+        { key: 'messages', label: 'Chat', Icon: MessagesSquare },
+        { key: 'feedback', label: 'Feedback', Icon: MessageSquare },
+        { key: 'account', label: 'Account', Icon: User },
+      ] as const);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0B1020] text-[#F5F3EE]">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 bg-[#0B1020]/90 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
+    <div className="min-h-screen flex flex-col bg-[#F5EFE6] text-[#231108]">
+      {/* Top Bar — Deep Espresso Brown matching reference video */}
+      <header className="sticky top-0 z-40 bg-[#4A2310] border-b border-[#341608]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-6">
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveView('shop')}
-            className="font-display text-xl md:text-2xl font-semibold tracking-tight text-[#F5F3EE] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6EE7B7] rounded-lg px-1"
+            onClick={() => navigateTo('shop')}
+            className="text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B] rounded px-1"
           >
-            Meridian
+            Zelora
           </button>
 
-          {/* Zone 2: Single-line Nav Links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-medium text-[#B8B5AE]">
-            {(
-              isAdmin
-                ? ([
-                    ['shop', 'Shop'],
-                    ['overview', 'Overview'],
-                    ['orders', 'Orders'],
-                    ['vendor', 'Listings'],
-                    ['messages', 'Message'],
-                    ['creator', 'Creator Studio'],
-                    ['account', 'Account'],
-                  ] as [ActiveView, string][])
-                : ([
-                    ['shop', 'Shop'],
-                    ['feedback', 'Feedback'],
-                    ['creator', 'Creator Studio'],
-                    ['account', 'Account'],
-                    ['messages', 'Message'],
-                    ['orders', 'Track Order'],
-                  ] as [ActiveView, string][])
-            ).map(([viewKey, label]) => (
+          {/* Zone 2: Clean single-line links (Desktop) */}
+          <nav className="hidden md:flex items-center gap-6 text-xs lg:text-sm font-medium text-[#F0DFC8]/85">
+            {desktopNavItems.map(([viewKey, label]) => (
               <button
                 key={viewKey}
                 type="button"
-                onClick={() => setActiveView(viewKey)}
-                className={`whitespace-nowrap shrink-0 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6EE7B7] rounded ${
-                  activeView === viewKey
-                    ? 'text-[#F5F3EE] border-b-2 border-[#6EE7B7]'
-                    : 'hover:text-[#F5F3EE]'
+                onClick={() => navigateTo(viewKey)}
+                className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B] rounded ${
+                  activeView === viewKey ? 'text-white' : 'hover:text-white'
                 }`}
               >
                 {label}
+                {activeView === viewKey && (
+                  <motion.span
+                    layoutId="desktop-nav-underline"
+                    transition={TAB_SPRING}
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E8C79B]"
+                  />
+                )}
               </button>
             ))}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <button
-            type="button"
-            onClick={() => {
-              setBagInitialStep('bag');
-              setBagOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.97] transition-all duration-150 whitespace-nowrap shrink-0 shadow-[0_8px_24px_-6px_rgba(110,231,183,0.45)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F3EE]"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span className="tabular-nums">Bag ({totalBagCount})</span>
-          </button>
+          {/* Zone 3: Bag (if items or signed in) + Outlined Login / Sign up button */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {totalBagCount > 0 && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  setBagInitialStep('bag');
+                  setBagOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] bg-[#B85312] hover:bg-[#A0460E] text-white text-xs font-semibold rounded-[4px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <motion.span
+                  key={totalBagCount}
+                  initial={{ scale: 1.25, opacity: 0.75 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                  className="tabular-nums"
+                >
+                  Bag ({totalBagCount})
+                </motion.span>
+              </motion.button>
+            )}
+
+            {firebaseUser ? (
+              <button
+                type="button"
+                onClick={() => navigateTo('account')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] border border-white/55 hover:border-white bg-transparent text-white text-xs font-semibold rounded-[4px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B]"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span className="max-w-[110px] truncate">
+                  {firebaseUser.displayName?.split(' ')[0] || 'Account'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => requireSignIn('Sign in or create an account to buy products.')}
+                className="inline-flex items-center justify-center px-4 py-2 min-h-[40px] border border-white/60 hover:border-white hover:bg-white/10 bg-transparent text-white text-xs font-semibold rounded-[4px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B]"
+              >
+                Login / Sign up
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
       <main className="flex-1">
-        {activeView === 'shop' && (
-          <>
-            {/* 1. Hero Section: Short bold headline, one supporting line, one main button, striking product visual */}
-            <section className="relative overflow-hidden coral-glow">
-              <div className="max-w-7xl mx-auto px-5 sm:px-6 pt-10 pb-14 md:pt-16 md:pb-20">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+        <AnimatePresence mode="wait">
+          {activeView === 'shop' && (
+            <motion.div
+              key="view-shop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={VIEW_TRANSITION}
+            >
+              {/* 1. Hero Section — Burnished leather brown with dashed cream stitching frame */}
+              <section className="leather-hero px-4 sm:px-6 lg:px-10 py-6 sm:py-8 md:py-10">
+                <div className="max-w-[1380px] mx-auto stitch-frame px-6 sm:px-12 md:px-16 lg:px-20 py-14 sm:py-20 md:py-28 lg:py-32">
                   <motion.div
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={REVEAL_TRANSITION}
-                    className="lg:col-span-5 flex flex-col justify-between py-2"
+                    className="max-w-xl"
                   >
-                    <div>
-                      <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC] font-medium">
-                        Worldwide Curated Marketplace · 10 Currencies
-                      </p>
-                      <h1 className="mt-4 text-[clamp(2.35rem,4.3vw,3.85rem)] font-semibold text-[#F5F3EE] leading-[1.06] tracking-[-0.02em] [text-wrap:balance]">
-                        Shop independent studios, settled in your currency.
-                      </h1>
-                      <p className="mt-5 text-base md:text-lg text-[#B8B5AE] leading-relaxed max-w-xl">
-                        Buy direct from verified global makers with instant multi-currency checkout, any international card, and live customs tracking.
-                      </p>
-                    </div>
-
-                    <div className="mt-8 flex flex-wrap items-center gap-5">
-                      <button
-                        type="button"
-                        onClick={() => scrollToCatalog()}
-                        className="inline-flex items-center justify-center gap-2.5 px-7 py-4 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.97] transition-all duration-150 shadow-[0_16px_40px_-10px_rgba(110,231,183,0.55)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F3EE]"
-                      >
-                        <span>Shop the Collection</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setActiveView('orders')}
-                        className="inline-flex items-center gap-1.5 py-2.5 px-2 min-h-[44px] text-sm font-medium text-[#F5F3EE] hover:text-[#86EFAC] transition-colors cursor-pointer"
-                      >
-                        <span>Track an order</span>
-                        <ArrowUpRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </motion.div>
-
-                  <motion.div
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ ...REVEAL_TRANSITION, delay: 0.08 }}
-                    className="lg:col-span-7 relative rounded-3xl overflow-hidden border border-white/10 bg-[#121933] min-h-[300px] sm:min-h-[400px] lg:min-h-[490px] shadow-[0_32px_80px_-20px_rgba(0,0,0,0.75)]"
-                  >
-                    <img
-                      src={HERO_IMAGE_URL}
-                      alt="Curated brass desk lamp, ceramic carafe, and leather travel folio on travertine"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B1020]/85 via-[#0B1020]/20 to-transparent" />
-                    <div className="absolute bottom-0 inset-x-0 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.14em] text-[#86EFAC]">
-                          Direct Studio Dispatch
-                        </p>
-                        <p className="mt-1 text-base sm:text-lg font-medium text-[#F5F3EE]">
-                          Lighting, ceramics, horology, and travel carry shipped globally.
-                        </p>
-                      </div>
-                      <span className="text-xs font-mono-data text-[#B8B5AE] shrink-0">
-                        Active Currency · {currency}
-                      </span>
-                    </div>
-                  </motion.div>
-                </div>
-              </div>
-            </section>
-
-            {/* 2. Three Key Benefits in an Asymmetric Card Grid */}
-            <motion.section
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={REVEAL_TRANSITION}
-              className="max-w-7xl mx-auto px-5 sm:px-6 py-14 md:py-20"
-            >
-              <div className="max-w-2xl mb-10">
-                <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
-                  Built for Borderless Shopping
-                </p>
-                <h2 className="mt-2 text-3xl md:text-4xl font-semibold text-[#F5F3EE] [text-wrap:balance]">
-                  Three guarantees behind every international order.
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* Benefit 1: Tall asymmetric marquee card */}
-                <div className="lg:col-span-6 lg:row-span-2 bg-[#121933] border border-white/10 rounded-3xl p-7 md:p-9 flex flex-col justify-between shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)] hover:border-[#6EE7B7]/35 transition-colors duration-200">
-                  <div>
-                    <p className="text-xs font-mono-data text-[#86EFAC]">01 · Multi-Currency</p>
-                    <h3 className="mt-3 text-2xl md:text-3xl font-display font-semibold text-[#F5F3EE] leading-snug">
-                      Shop in 10 local currencies without guesswork.
-                    </h3>
-                    <p className="mt-3 text-sm md:text-base text-[#B8B5AE] leading-relaxed">
-                      Switch seamlessly between USD, EUR, GBP, JPY, PKR, AED, CAD, AUD, SGD, and CHF. Every product price, shipping rate, and checkout total updates immediately in your selected currency.
+                    <h1 className="text-[clamp(2.55rem,5.2vw,4.35rem)] font-extrabold text-white leading-[1.06] tracking-[-0.025em] [text-wrap:balance]">
+                      Quality goods made to last
+                    </h1>
+                    <p className="mt-5 text-base sm:text-lg text-[#F0E1CE] leading-relaxed max-w-lg">
+                      Curated products and everyday essentials from Zelora. Browse freely and sign in only when you are ready to buy.
                     </p>
-                  </div>
 
-                  <div className="mt-8 pt-6 border-t border-white/10 space-y-3">
-                    <p className="text-xs text-[#B8B5AE]">Try switching your live store currency:</p>
-                    <div className="flex flex-wrap gap-2">
-                      {QUICK_CURRENCIES.map((code) => (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => handleCurrencyChange(code)}
-                          className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-mono-data font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
-                            currency === code
-                              ? 'bg-[#6EE7B7] text-[#0B1020] font-semibold'
-                              : 'bg-[#0B1020] text-[#F5F3EE] border border-white/10 hover:border-[#6EE7B7]/50'
-                          }`}
-                        >
-                          {code} · {CURRENCIES[code].symbol.trim()}
-                        </button>
-                      ))}
+                    <div className="mt-8 flex flex-wrap items-center gap-3">
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => scrollToCatalog()}
+                        className="px-5 py-3 min-h-[44px] bg-[#B85312] hover:bg-[#A0460E] text-white text-sm font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B]"
+                      >
+                        See the Items
+                      </motion.button>
+
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => navigateTo('messages')}
+                        className="px-5 py-3 min-h-[44px] bg-[#1F7A3E] hover:bg-[#196432] text-white text-sm font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B]"
+                      >
+                        Chat with Us
+                      </motion.button>
                     </div>
-                  </div>
+                  </motion.div>
                 </div>
+              </section>
 
-                {/* Benefit 2: Top right card */}
-                <div className="lg:col-span-6 bg-[#121933] border border-white/10 rounded-3xl p-7 md:p-8 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)] hover:border-[#6EE7B7]/35 transition-colors duration-200">
-                  <p className="text-xs font-mono-data text-[#86EFAC]">02 · Flexible Gateways</p>
-                  <h3 className="mt-2.5 text-xl md:text-2xl font-display font-semibold text-[#F5F3EE]">
-                    Any international card, saved securely to your Gmail wallet.
-                  </h3>
-                  <p className="mt-2.5 text-sm text-[#B8B5AE] leading-relaxed">
-                    Checkout with Visa, Mastercard, Amex, UnionPay, any 4–19 digit card format, Google Pay, or Apple Pay. Only masked last-4 tokens are stored—never raw card numbers.
-                  </p>
-                </div>
-
-                {/* Benefit 3: Bottom right card */}
-                <div className="lg:col-span-6 bg-[#17203F] border border-white/10 rounded-3xl p-7 md:p-8 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)] hover:border-[#6EE7B7]/35 transition-colors duration-200">
-                  <p className="text-xs font-mono-data text-[#86EFAC]">03 · Customs & Courier Tracking</p>
-                  <h3 className="mt-2.5 text-xl md:text-2xl font-display font-semibold text-[#F5F3EE]">
-                    Real-time parcel milestones from studio bench to your door.
-                  </h3>
-                  <p className="mt-2.5 text-sm text-[#B8B5AE] leading-relaxed">
-                    Follow every shipment through seven international logistics stages—export customs, air transit, import clearance, and local courier delivery.
-                  </p>
-                </div>
-              </div>
-            </motion.section>
-
-            {/* 3. Showcase of the Product in Use (Editorial Lookbook) */}
-            <motion.section
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.12 }}
-              transition={REVEAL_TRANSITION}
-              className="max-w-7xl mx-auto px-5 sm:px-6 py-12 md:py-16 border-t border-white/10"
-            >
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
-                <div>
-                  <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
-                    Showcase in Use · Editorial Lookbook
-                  </p>
-                  <h2 className="mt-2 text-3xl md:text-4xl font-semibold text-[#F5F3EE] [text-wrap:balance]">
-                    Designed for working studios and everyday travel.
-                  </h2>
-                </div>
-                <p className="text-xs text-[#B8B5AE] max-w-sm">
-                  Explore how categories live inside real spaces, then browse active vendor stock below.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {IN_USE_SCENES.map((scene) => (
-                  <button
-                    key={scene.title}
-                    type="button"
-                    onClick={() => scrollToCatalog(scene.category)}
-                    className={`${scene.spanClass} group relative rounded-2xl overflow-hidden bg-[#121933] border border-white/10 text-left min-h-[280px] sm:min-h-[340px] shadow-[0_20px_50px_-15px_rgba(0,0,0,0.6)] hover:border-[#6EE7B7]/40 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6EE7B7]`}
-                  >
-                    <img
-                      src={scene.imageUrl}
-                      alt={scene.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B1020]/95 via-[#0B1020]/35 to-transparent" />
-                    <div className="absolute bottom-0 inset-x-0 p-6">
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-[#86EFAC]">
-                        {scene.category} · {scene.location}
-                      </p>
-                      <h3 className="mt-1.5 text-lg font-semibold text-[#F5F3EE] group-hover:text-[#86EFAC] transition-colors">
-                        {scene.title}
-                      </h3>
-                      <p className="mt-1.5 text-xs text-[#B8B5AE] leading-relaxed line-clamp-2">
-                        {scene.caption}
+              {/* 2. Catalog Section — Warm Parchment Cream Band ("Items for sale") */}
+              <section
+                id="catalog-grid"
+                className="bg-[#F5EFE6] text-[#231108] px-5 sm:px-8 lg:px-10 py-14 sm:py-16 md:py-20"
+              >
+                <div className="max-w-7xl mx-auto space-y-8">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                    <div>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#231108] tracking-[-0.02em]">
+                        {selectedCategory === 'All' ? 'Items for sale' : selectedCategory}
+                      </h2>
+                      <p className="mt-1.5 text-sm text-[#624B3B]">
+                        {productsLoading
+                          ? 'Loading available items...'
+                          : products.length === 0
+                            ? 'New items are coming soon. Message us anytime.'
+                            : `Showing ${filteredProducts.length} ${
+                                filteredProducts.length === 1 ? 'item' : 'items'
+                              } — sign in only when you buy.`}
                       </p>
                     </div>
-                  </button>
-                ))}
-              </div>
-            </motion.section>
 
-            {/* 4. Live Global Catalog & Workspace Controls */}
-            <section
-              id="catalog-grid"
-              className="max-w-7xl mx-auto px-5 sm:px-6 py-14 md:py-20 border-t border-white/10 space-y-8"
-            >
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
-                    Live Marketplace Inventory
-                  </p>
-                  <h2 className="mt-2 text-3xl md:text-4xl font-semibold text-[#F5F3EE]">
-                    {selectedCategory === 'All' ? 'Global Collection' : selectedCategory}
-                  </h2>
-                </div>
-                <span className="text-xs font-mono-data text-[#B8B5AE] tabular-nums">
-                  {productsLoading
-                    ? 'Syncing live listings...'
-                    : `${filteredProducts.length} objects available`}
-                </span>
-              </div>
+                    {products.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <label className="inline-flex items-center gap-2 px-3 py-2 min-h-[40px] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] text-xs">
+                          <span className="text-[#624B3B]">Currency</span>
+                          <select
+                            aria-label="Select display currency"
+                            value={currency}
+                            onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+                            className="font-mono-data font-semibold text-[#231108] bg-transparent focus:outline-none cursor-pointer"
+                          >
+                            {CURRENCY_LIST.map((c) => (
+                              <option key={c.code} value={c.code} className="bg-[#FFFDF9] text-[#231108]">
+                                {c.code} ({c.symbol.trim()})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
 
-              {/* Controls Toolbar */}
-              <div className="bg-[#121933] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-[#B8B5AE] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search objects, studios, or origin countries..."
-                      className="w-full pl-10 pr-4 py-2.5 min-h-[44px] text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/10 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] bg-[#0B1020] border border-white/10 rounded-xl text-xs">
-                      <span className="text-[#B8B5AE]">Currency</span>
-                      <select
-                        aria-label="Select display currency"
-                        value={currency}
-                        onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
-                        className="font-mono-data font-medium text-[#F5F3EE] bg-[#0B1020] focus:outline-none cursor-pointer"
-                      >
-                        {CURRENCY_LIST.map((c) => (
-                          <option key={c.code} value={c.code} className="bg-[#121933] text-[#F5F3EE]">
-                            {c.code} ({c.symbol.trim()})
-                          </option>
-                        ))}
-                      </select>
-                      {currency !== 'USD' && (
-                        <span className="hidden sm:inline text-[11px] font-mono-data text-[#B8B5AE] pl-2 border-l border-white/10">
-                          1 USD = {CURRENCIES[currency].rateFromUsd} {currency}
-                        </span>
-                      )}
-                    </label>
-
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] bg-[#0B1020] border border-white/10 rounded-xl text-xs">
-                      <Globe className="w-3.5 h-3.5 text-[#86EFAC]" />
-                      <span className="text-[#B8B5AE]">Ship to</span>
-                      <select
-                        aria-label="Select shipping destination country"
-                        value={destinationCountry}
-                        onChange={(e) => setDestinationCountry(e.target.value)}
-                        className="font-medium text-[#F5F3EE] bg-[#0B1020] focus:outline-none cursor-pointer"
-                      >
-                        {GLOBAL_DESTINATIONS.map((d) => (
-                          <option key={d.name} value={d.name} className="bg-[#121933] text-[#F5F3EE]">
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    {firebaseUser ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveView('account')}
-                        className="px-4 py-2.5 min-h-[44px] bg-[#17203F] border border-white/10 rounded-xl text-xs font-medium text-[#F5F3EE] hover:border-[#6EE7B7]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {firebaseUser.displayName || firebaseUser.email}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void signInWithGoogle()}
-                        className="px-4 py-2.5 min-h-[44px] bg-[#0B1020] border border-white/15 rounded-xl text-xs font-medium text-[#F5F3EE] hover:border-[#6EE7B7] hover:text-[#86EFAC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        Sign in with Gmail
-                      </button>
+                        <label className="inline-flex items-center gap-2 px-3 py-2 min-h-[40px] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] text-xs">
+                          <Globe className="w-3.5 h-3.5 text-[#B85312]" />
+                          <select
+                            aria-label="Select shipping destination country"
+                            value={destinationCountry}
+                            onChange={(e) => setDestinationCountry(e.target.value)}
+                            className="font-medium text-[#231108] bg-transparent focus:outline-none cursor-pointer"
+                          >
+                            {GLOBAL_DESTINATIONS.map((d) => (
+                              <option key={d.name} value={d.name} className="bg-[#FFFDF9] text-[#231108]">
+                                {d.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
                     )}
                   </div>
-                </div>
 
-                {/* Category Segmented Controls */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {CATEGORY_TABS.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat)}
-                      className={`px-4 py-2 min-h-[40px] rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                        selectedCategory === cat
-                          ? 'bg-[#6EE7B7] text-[#0B1020] font-semibold'
-                          : 'bg-[#0B1020] text-[#B8B5AE] border border-white/10 hover:text-[#F5F3EE]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  {/* Show compact search & category bar when products exist */}
+                  {products.length > 0 && (
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-[#DFD3C3]">
+                      <div className="relative flex-1 max-w-md">
+                        <Search className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search items or categories..."
+                          className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] focus:outline-none focus:border-[#B85312]"
+                        />
+                      </div>
 
-              {/* Products Grid or Clean Empty State */}
-              {filteredProducts.length === 0 ? (
-                <div className="p-10 md:p-14 bg-[#121933] border border-white/10 rounded-3xl text-center space-y-4">
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        {CATEGORY_TABS.map((cat) => {
+                          const isSelected = selectedCategory === cat;
+                          return (
+                            <motion.button
+                              key={cat}
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() => setSelectedCategory(cat)}
+                              className={`relative px-3.5 py-2 min-h-[38px] rounded-[4px] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                isSelected
+                                  ? 'text-white'
+                                  : 'text-[#624B3B] border border-[#D4C5B2] bg-[#FFFDF9] hover:text-[#231108] hover:border-[#4A2310]'
+                              }`}
+                            >
+                              {isSelected && (
+                                <motion.span
+                                  layoutId="category-pill-active"
+                                  transition={TAB_SPRING}
+                                  className="absolute inset-0 rounded-[4px] bg-[#4A2310]"
+                                />
+                              )}
+                              <span className="relative z-10">{cat}</span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Catalog Content or Clean Empty State matching video */}
                   {products.length === 0 ? (
-                    <>
-                      <p className="text-xl font-display font-semibold text-[#F5F3EE]">
-                        No live products are listed yet.
-                      </p>
-                      <p className="text-sm text-[#B8B5AE] max-w-md mx-auto leading-relaxed">
-                        {isAdmin
-                          ? 'Open Active Listings to publish your first product for global shoppers in 10 currencies.'
-                          : 'New curated objects from our store will appear here as soon as they are published.'}
-                      </p>
-                      {isAdmin && (
+                    isAdmin ? (
+                      <div className="pt-2">
                         <button
                           type="button"
-                          onClick={() => setActiveView('vendor')}
-                          className="inline-flex items-center gap-2 px-6 py-3.5 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.97] transition-all cursor-pointer"
+                          onClick={() => navigateTo('vendor')}
+                          className="px-5 py-2.5 min-h-[42px] bg-[#B85312] hover:bg-[#A0460E] text-white text-xs font-semibold rounded-[4px] transition-colors cursor-pointer"
                         >
-                          <span>List Your First Product</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          Add First Item in Listings
                         </button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-base font-medium text-[#F5F3EE]">
-                        No objects match your current filter.
+                      </div>
+                    ) : null
+                  ) : filteredProducts.length === 0 ? (
+                    <div className="py-10 space-y-3">
+                      <p className="text-sm font-medium text-[#231108]">
+                        No items match your current filter.
                       </p>
                       <button
                         type="button"
@@ -738,479 +601,328 @@ function MarketplaceShell() {
                           setSelectedCategory('All');
                           setSearchQuery('');
                         }}
-                        className="px-5 py-2.5 min-h-[40px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl cursor-pointer"
+                        className="px-4 py-2 min-h-[38px] bg-[#4A2310] text-white text-xs font-semibold rounded-[4px] cursor-pointer"
                       >
                         Reset Filters
                       </button>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-                  {filteredProducts.map((product) => (
-                    <article
-                      key={product.id}
-                      className="group bg-[#121933] border border-white/10 rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_18px_40px_-15px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-1 hover:border-[#6EE7B7]/40"
-                    >
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => openProductDetail(product)}
-                          className="block w-full aspect-[4/3] bg-[#0E152B] overflow-hidden cursor-pointer"
-                        >
-                          <ProductVisual
-                            imageUrl={product.imageUrl}
-                            visualVariant={product.visualVariant}
-                            title={product.title}
-                            category={product.category}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                          />
-                        </button>
-
-                        <div className="p-5 sm:p-6">
-                          <div className="flex items-center justify-between gap-2 text-[11px] tracking-[0.1em] uppercase text-[#B8B5AE]">
-                            <span>
-                              {product.category} · {product.originCountry}
-                            </span>
-                            {product.stock <= 5 && product.stock > 0 && (
-                              <span className="text-[#86EFAC] font-medium">Limited Run</span>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => openProductDetail(product)}
-                            className="mt-2 text-left block w-full cursor-pointer"
-                          >
-                            <h3 className="text-lg font-semibold text-[#F5F3EE] group-hover:text-[#86EFAC] transition-colors">
-                              {product.title}
-                            </h3>
-                          </button>
-
-                          <p className="mt-1 text-xs text-[#B8B5AE]">
-                            {product.vendorName} · {product.originCity}
-                            {(product.variationCount ?? 0) > 0 && (
-                              <>
-                                {' · '}
-                                <span className="text-[#86EFAC]">
-                                  {product.variationCount}{' '}
-                                  {product.variationCount === 1 ? 'option' : 'options'}
-                                </span>
-                              </>
-                            )}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-3.5 border-t border-white/10 space-y-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="text-[15px] font-mono-data font-semibold text-[#F5F3EE]">
-                            {(product.variationCount ?? 0) > 0 ? 'From ' : ''}
-                            {formatMoneyFromUsdCents(product.priceUsdCents, currency)}
-                          </p>
-                          <p className="flex items-center gap-1 text-xs text-[#B8B5AE] tabular-nums">
-                            <Star className="w-3 h-3 fill-[#6EE7B7] text-[#6EE7B7]" />
-                            <span>{product.ratingAvg.toFixed(1)}</span>
-                            <span>({product.reviewCount})</span>
-                          </p>
-                        </div>
-
-                        {product.stock === 0 ? (
-                          <button
-                            type="button"
-                            disabled
-                            className="w-full px-4 py-2.5 min-h-[42px] bg-[#0B1020] border border-white/10 text-[#B8B5AE] text-xs font-semibold rounded-xl opacity-50"
-                          >
-                            Sold Out
-                          </button>
-                        ) : (
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if ((product.variationCount ?? 0) > 0) {
-                                  openProductDetail(product);
-                                } else {
-                                  addToCart(product, 1);
-                                  setBagInitialStep('bag');
-                                  setBagOpen(true);
-                                }
-                              }}
-                              className="px-3 py-2.5 min-h-[42px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-[#F5F3EE] text-xs font-medium rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              {(product.variationCount ?? 0) > 0 ? 'Options' : 'Add to Bag'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if ((product.variationCount ?? 0) > 0) {
-                                  openProductDetail(product);
-                                } else {
-                                  addToCart(product, 1);
-                                  setBagInitialStep('checkout');
-                                  setBagOpen(true);
-                                }
-                              }}
-                              className="px-3 py-2.5 min-h-[42px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.97] transition-all duration-150 whitespace-nowrap cursor-pointer"
-                            >
-                              Buy Now
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-
-              {/* Contextual Recommendations */}
-              {recommendations.length > 0 && (
-                <div className="pt-10 border-t border-white/10">
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
-                    <div>
-                      <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
-                        Contextual Recommendation Engine
-                      </p>
-                      <h3 className="mt-1.5 text-2xl font-display font-semibold text-[#F5F3EE]">
-                        Recommended for Your Collection
-                      </h3>
                     </div>
-                    <p className="text-xs text-[#B8B5AE]">
-                      Tailored from your browsing history, bag pairings, and {currency} availability.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {recommendations.map(({ product, reason }) => (
-                      <div
-                        key={product.id}
-                        className="bg-[#121933] border border-white/10 rounded-2xl p-4 flex flex-col justify-between hover:border-[#6EE7B7]/40 transition-colors"
-                      >
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() => openProductDetail(product)}
-                            className="block w-full aspect-[4/3] bg-[#0E152B] rounded-xl overflow-hidden cursor-pointer"
-                          >
-                            <ProductVisual
-                              imageUrl={product.imageUrl}
-                              visualVariant={product.visualVariant}
-                              title={product.title}
-                              category={product.category}
-                            />
-                          </button>
-                          <p className="mt-3 text-xs text-[#86EFAC] font-medium">{reason}</p>
-                          <button
-                            type="button"
-                            onClick={() => openProductDetail(product)}
-                            className="mt-1 text-left text-sm font-semibold text-[#F5F3EE] hover:underline cursor-pointer"
-                          >
-                            {product.title}
-                          </button>
-                        </div>
-
-                        <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
-                          <span className="text-sm font-mono-data font-medium text-[#F5F3EE]">
-                            {formatMoneyFromUsdCents(product.priceUsdCents, currency)}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => addToCart(product, 1)}
-                              className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[#0B1020] border border-white/10 text-xs font-medium text-[#F5F3EE] hover:border-[#6EE7B7] cursor-pointer"
-                            >
-                              + Add
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if ((product.variationCount ?? 0) > 0) {
-                                  openProductDetail(product);
-                                } else {
-                                  addToCart(product, 1);
-                                  setBagInitialStep('checkout');
-                                  setBagOpen(true);
-                                }
-                              }}
-                              className="px-3 py-1.5 min-h-[34px] rounded-lg bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold hover:bg-[#93F5CB] cursor-pointer"
-                            >
-                              Buy
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </section>
-
-            {/* 5. Social Proof — Clearly Marked Placeholders */}
-            <motion.section
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.12 }}
-              transition={REVEAL_TRANSITION}
-              className="max-w-7xl mx-auto px-5 sm:px-6 py-14 md:py-20 border-t border-white/10 space-y-8"
-            >
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
-                    Social Proof · Clearly Marked Placeholders
-                  </p>
-                  <h2 className="mt-2 text-3xl md:text-4xl font-semibold text-[#F5F3EE] [text-wrap:balance]">
-                    Trusted by collectors and independent studios.
-                  </h2>
-                </div>
-                <p className="text-xs text-[#B8B5AE]">
-                  Sample placeholder testimonials below—replace with verified buyer stories as orders complete.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {PLACEHOLDER_TESTIMONIALS.map((item) => (
-                  <blockquote
-                    key={item.name}
-                    className="bg-[#121933] border border-white/10 rounded-2xl p-6 sm:p-7 flex flex-col justify-between shadow-[0_20px_50px_-15px_rgba(0,0,0,0.45)]"
-                  >
-                    <div>
-                      <p className="text-[11px] font-mono-data uppercase tracking-[0.12em] text-[#86EFAC]">
-                        Placeholder Review · Replaceable Sample
-                      </p>
-                      <p className="mt-4 text-sm text-[#F5F3EE]/90 leading-relaxed">
-                        “{item.quote}”
-                      </p>
-                    </div>
-                    <footer className="mt-6 pt-4 border-t border-white/10">
-                      <p className="text-sm font-semibold text-[#F5F3EE]">{item.name}</p>
-                      <p className="text-xs text-[#B8B5AE]">
-                        {item.role} · {item.city}
-                      </p>
-                    </footer>
-                  </blockquote>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 border border-white/10 bg-[#121933] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-white/10">
-                <div className="p-6">
-                  <p className="text-xs text-[#B8B5AE]">Settlement Currencies (Live Feature)</p>
-                  <p className="mt-1.5 text-2xl font-mono-data font-semibold text-[#F5F3EE]">
-                    10 Global Currencies
-                  </p>
-                </div>
-                <div className="p-6">
-                  <p className="text-xs text-[#B8B5AE]">Sample Placeholder Rating</p>
-                  <p className="mt-1.5 text-2xl font-mono-data font-semibold text-[#86EFAC]">
-                    4.9 / 5.0 (Sample)
-                  </p>
-                </div>
-                <div className="p-6">
-                  <p className="text-xs text-[#B8B5AE]">Logistics Checkpoints (Live Feature)</p>
-                  <p className="mt-1.5 text-2xl font-mono-data font-semibold text-[#F5F3EE]">
-                    7 Customs Milestones
-                  </p>
-                </div>
-              </div>
-            </motion.section>
-
-            {/* 6. Closing Call to Action */}
-            <motion.section
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={REVEAL_TRANSITION}
-              className="max-w-7xl mx-auto px-5 sm:px-6 pb-16 md:pb-24"
-            >
-              <div className="relative overflow-hidden rounded-3xl bg-[#121933] border border-white/10 coral-glow-center p-8 sm:p-12 md:p-16 text-center shadow-[0_32px_80px_-20px_rgba(0,0,0,0.75)]">
-                <p className="text-xs tracking-[0.16em] uppercase text-[#86EFAC]">
-                  Ready Worldwide
-                </p>
-                <h2 className="mt-3 text-3xl sm:text-4xl md:text-5xl font-semibold text-[#F5F3EE] max-w-2xl mx-auto [text-wrap:balance]">
-                  Start collecting from global ateliers today.
-                </h2>
-                <p className="mt-4 text-sm sm:text-base text-[#B8B5AE] max-w-xl mx-auto leading-relaxed">
-                  {isAdmin
-                    ? `Browse live inventory in ${currency}, pay with any saved international card, or open Active Listings to publish new products.`
-                    : `Browse live inventory in ${currency}, pay securely with any saved international card, and manage your saved delivery preferences.`}
-                </p>
-
-                <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => scrollToCatalog()}
-                    className="inline-flex items-center justify-center gap-2 px-8 py-4 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.97] transition-all duration-150 shadow-[0_16px_40px_-10px_rgba(110,231,183,0.55)] cursor-pointer"
-                  >
-                    <span>Browse Global Catalog</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  {isAdmin ? (
-                    <button
-                      type="button"
-                      onClick={() => setActiveView('vendor')}
-                      className="inline-flex items-center justify-center px-6 py-4 min-h-[48px] border border-white/15 bg-[#0B1020]/60 text-[#F5F3EE] text-sm font-medium rounded-xl hover:border-[#6EE7B7]/60 transition-colors cursor-pointer"
-                    >
-                      Manage Active Listings
-                    </button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setActiveView('account')}
-                      className="inline-flex items-center justify-center px-6 py-4 min-h-[48px] border border-white/15 bg-[#0B1020]/60 text-[#F5F3EE] text-sm font-medium rounded-xl hover:border-[#6EE7B7]/60 transition-colors cursor-pointer"
-                    >
-                      Account & Payment Cards
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                      <AnimatePresence mode="popLayout">
+                        {filteredProducts.map((product, index) => (
+                          <motion.article
+                            layout
+                            key={product.id}
+                            initial={{ opacity: 0, y: 14 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.96 }}
+                            transition={{
+                              duration: 0.26,
+                              delay: Math.min(index, 5) * 0.03,
+                              ease: [0.16, 1, 0.3, 1],
+                              layout: { type: 'spring', stiffness: 320, damping: 32 },
+                            }}
+                            whileHover={{ y: -3 }}
+                            className="group bg-[#FFFDF9] border border-[#DFD3C3] rounded-lg overflow-hidden flex flex-col justify-between transition-shadow duration-200 hover:shadow-[0_12px_28px_-10px_rgba(46,22,9,0.2)]"
+                          >
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => openProductDetail(product)}
+                                className="block w-full aspect-[4/3] bg-[#EDE3D4] overflow-hidden cursor-pointer"
+                              >
+                                <ProductVisual
+                                  imageUrl={product.imageUrl}
+                                  visualVariant={product.visualVariant}
+                                  title={product.title}
+                                  category={product.category}
+                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                />
+                              </button>
+
+                              <div className="p-5">
+                                <p className="text-[11px] uppercase tracking-[0.08em] text-[#624B3B]">
+                                  {product.category} · {product.originCountry}
+                                  {product.stock <= 5 && product.stock > 0 ? ' · Limited Run' : ''}
+                                </p>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openProductDetail(product)}
+                                  className="mt-1.5 text-left block w-full cursor-pointer"
+                                >
+                                  <h3 className="text-base font-bold text-[#231108] group-hover:text-[#B85312] transition-colors">
+                                    {product.title}
+                                  </h3>
+                                </button>
+
+                                <p className="mt-1 text-xs text-[#624B3B]">
+                                  {product.vendorName} · {product.originCity}
+                                  {(product.variationCount ?? 0) > 0 && (
+                                    <span>
+                                      {' · '}
+                                      {product.variationCount}{' '}
+                                      {product.variationCount === 1 ? 'option' : 'options'}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="px-5 pb-5 pt-3 border-t border-[#EAE0D3] space-y-3">
+                              <div className="flex items-center justify-between gap-3">
+                                <p className="text-[15px] font-mono-data font-semibold text-[#231108]">
+                                  {(product.variationCount ?? 0) > 0 ? 'From ' : ''}
+                                  {formatMoneyFromUsdCents(product.priceUsdCents, currency)}
+                                </p>
+                                <p className="flex items-center gap-1 text-xs text-[#624B3B] tabular-nums">
+                                  <Star className="w-3.5 h-3.5 fill-[#B85312] text-[#B85312]" />
+                                  <span>{product.ratingAvg.toFixed(1)}</span>
+                                  <span>({product.reviewCount})</span>
+                                </p>
+                              </div>
+
+                              {product.stock === 0 ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="w-full px-4 py-2.5 min-h-[42px] bg-[#EDE3D4] text-[#624B3B] text-xs font-semibold rounded-[4px] opacity-75"
+                                >
+                                  Sold Out
+                                </button>
+                              ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if ((product.variationCount ?? 0) > 0) {
+                                        openProductDetail(product);
+                                      } else {
+                                        addToCart(product, 1);
+                                        setBagInitialStep('bag');
+                                        setBagOpen(true);
+                                      }
+                                    }}
+                                    className="px-3 py-2.5 min-h-[42px] bg-[#FFFDF9] border border-[#4A2310]/40 hover:border-[#4A2310] text-[#231108] text-xs font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer"
+                                  >
+                                    {(product.variationCount ?? 0) > 0 ? 'Options' : 'Add to Bag'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if ((product.variationCount ?? 0) > 0) {
+                                        openProductDetail(product);
+                                      } else {
+                                        handleBuyNow(product, 1);
+                                      }
+                                    }}
+                                    className="px-3 py-2.5 min-h-[42px] bg-[#B85312] hover:bg-[#A0460E] text-white text-xs font-semibold rounded-[4px] active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer"
+                                  >
+                                    Buy Now
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </motion.article>
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  )}
+
+                  {currency !== 'USD' && products.length > 0 && (
+                    <p className="text-xs font-mono-data text-[#624B3B]">
+                      Exchange rate: 1 USD = {CURRENCIES[currency].rateFromUsd} {currency}
+                    </p>
                   )}
                 </div>
-              </div>
-            </motion.section>
-          </>
-        )}
+              </section>
+            </motion.div>
+          )}
 
-        {activeView === 'overview' && (
-          <OverviewView
-            currency={currency}
-            onOpenShop={() => setActiveView('shop')}
-            onOpenOrders={() => setActiveView('orders')}
-          />
-        )}
+          {activeView === 'overview' && (
+            <motion.div
+              key="view-overview"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <OverviewView
+                currency={currency}
+                onOpenShop={() => navigateTo('shop')}
+                onOpenOrders={() => navigateTo('orders')}
+              />
+            </motion.div>
+          )}
 
-        {activeView === 'orders' && (
-          <OrdersView
-            initialTrackingCode={trackingLookupCode}
-            initialTab={ordersTab}
-            currency={currency}
-            onOpenVendorPayouts={isAdmin ? () => setActiveView('vendor') : undefined}
-            onBackToShop={() => setActiveView('shop')}
-          />
-        )}
+          {activeView === 'orders' && (
+            <motion.div
+              key="view-orders"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <OrdersView
+                initialTrackingCode={trackingLookupCode}
+                initialTab={ordersTab}
+                currency={currency}
+                onOpenVendorPayouts={isAdmin ? () => navigateTo('vendor') : undefined}
+                onBackToShop={() => navigateTo('shop')}
+              />
+            </motion.div>
+          )}
 
-        {activeView === 'vendor' && (
-          <VendorHubView currency={currency} onBackToShop={() => setActiveView('shop')} />
-        )}
+          {activeView === 'vendor' && (
+            <motion.div
+              key="view-vendor"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <VendorHubView currency={currency} onBackToShop={() => navigateTo('shop')} />
+            </motion.div>
+          )}
 
-        {activeView === 'messages' && (
-          <MessagesView
-            launchTarget={chatLaunchTarget}
-            onConsumeLaunchTarget={() => setChatLaunchTarget(null)}
-            onBackToShop={() => setActiveView('shop')}
-          />
-        )}
+          {activeView === 'messages' && (
+            <motion.div
+              key="view-messages"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <MessagesView
+                launchTarget={chatLaunchTarget}
+                onConsumeLaunchTarget={() => setChatLaunchTarget(null)}
+                onBackToShop={() => navigateTo('shop')}
+              />
+            </motion.div>
+          )}
 
-        {activeView === 'feedback' && <FeedbackView onBackToShop={() => setActiveView('shop')} />}
+          {activeView === 'feedback' && (
+            <motion.div
+              key="view-feedback"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <FeedbackView onBackToShop={() => navigateTo('shop')} />
+            </motion.div>
+          )}
 
-        {activeView === 'creator' && (
-          <CreatorStudioView onNavigate={(v) => setActiveView(v)} />
-        )}
-
-        {activeView === 'account' && (
-          <AccountView
-            currency={currency}
-            onChangeCurrency={handleCurrencyChange}
-            destinationCountry={destinationCountry}
-            onChangeDestination={setDestinationCountry}
-            onOpenCreatorStudio={() => setActiveView('creator')}
-          />
-        )}
+          {activeView === 'account' && (
+            <motion.div
+              key="view-account"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <AccountView
+                currency={currency}
+                onChangeCurrency={handleCurrencyChange}
+                destinationCountry={destinationCountry}
+                onChangeDestination={setDestinationCountry}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
-      {/* Simple Footer */}
-      <footer className="border-t border-white/10 bg-[#080C18] pb-20 md:pb-0">
-        <div className="max-w-7xl mx-auto px-5 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-3 gap-8 text-sm">
-          <div>
-            <p className="font-display text-xl font-semibold text-[#F5F3EE]">Meridian</p>
-            <p className="mt-2 text-xs text-[#B8B5AE] leading-relaxed max-w-xs">
-              Worldwide curated marketplace connecting independent studios with global buyers across 10 currencies and customs-cleared delivery tracking.
+      {/* Contact Footer — Deep Espresso Brown matching reference video */}
+      <footer className="bg-[#2E1609] text-white px-5 sm:px-8 lg:px-10 pt-10 pb-24 md:pb-12">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-8">
+          <div className="space-y-2 text-sm">
+            <h2 className="text-base font-bold text-white">Contact Zelora</h2>
+            <p className="text-[#F0DFC8]">
+              Email{' '}
+              <a
+                href="mailto:ranawasif0039@gmail.com"
+                className="underline underline-offset-4 hover:text-white transition-colors"
+              >
+                ranawasif0039@gmail.com
+              </a>
             </p>
-            <div className="mt-4">
-              <PWAInstallButton label="Install Android & Desktop App" />
+            <div className="pt-1 flex flex-wrap items-center gap-4 text-xs text-[#F0DFC8]">
+              <button
+                type="button"
+                onClick={() => navigateTo('messages')}
+                className="underline underline-offset-4 hover:text-white transition-colors cursor-pointer"
+              >
+                Message Us
+              </button>
+              <PWAInstallButton variant="footer" label="Install App" />
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 text-xs text-[#B8B5AE]">
-            <p className="font-semibold text-[#F5F3EE] mb-1">Marketplace</p>
-            <button type="button" onClick={() => setActiveView('shop')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-              Global Catalog
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#F0DFC8]">
+            <button
+              type="button"
+              onClick={() => navigateTo('shop')}
+              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
+            >
+              Items
             </button>
-            <button type="button" onClick={() => setActiveView('orders')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
+            <button
+              type="button"
+              onClick={() => navigateTo('orders')}
+              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
+            >
               Track Order
             </button>
-            {isAdmin && (
-              <>
-                <button type="button" onClick={() => setActiveView('overview')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-                  Sales Overview
-                </button>
-                <button type="button" onClick={() => setActiveView('vendor')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-                  Active Listings
-                </button>
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2.5 text-xs text-[#B8B5AE]">
-            <p className="font-semibold text-[#F5F3EE] mb-1">Account & Support</p>
-            <button type="button" onClick={() => setActiveView('messages')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-              Encrypted Messages
+            <button
+              type="button"
+              onClick={() => navigateTo('account')}
+              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
+            >
+              Account
             </button>
-            <button type="button" onClick={() => setActiveView('account')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-              Gmail Profile & Payment Cards
+            <button
+              type="button"
+              onClick={() => navigateTo('feedback')}
+              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
+            >
+              Feedback
             </button>
-            <button type="button" onClick={() => setActiveView('creator')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-              Creator Studio
-            </button>
-            <button type="button" onClick={() => setActiveView('feedback')} className="text-left min-h-[32px] hover:text-[#86EFAC] cursor-pointer">
-              Send Website Feedback
-            </button>
-            <p className="pt-2 text-[11px] text-[#8E8B84]">
-              © {new Date().getFullYear()} Meridian Global Exchange.
-            </p>
           </div>
         </div>
       </footer>
 
-      {/* Android & Mobile Fixed Bottom Thumb Navigation */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B1020]/95 backdrop-blur-md border-t border-white/10 pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#4A2310] border-t border-[#341608] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className={`grid items-center h-14 px-1 ${isAdmin ? 'grid-cols-7' : 'grid-cols-6'}`}>
-          {(
-            isAdmin
-              ? ([
-                  { key: 'shop', label: 'Shop', Icon: Store },
-                  { key: 'overview', label: 'Overview', Icon: BarChart3 },
-                  { key: 'orders', label: 'Orders', Icon: Package },
-                  { key: 'vendor', label: 'Listings', Icon: PlusSquare },
-                  { key: 'messages', label: 'Message', Icon: MessagesSquare },
-                  { key: 'creator', label: 'Studio', Icon: KeyRound },
-                  { key: 'account', label: 'Account', Icon: User },
-                ] as const)
-              : ([
-                  { key: 'shop', label: 'Shop', Icon: Store },
-                  { key: 'feedback', label: 'Feedback', Icon: MessageSquare },
-                  { key: 'creator', label: 'Studio', Icon: KeyRound },
-                  { key: 'account', label: 'Account', Icon: User },
-                  { key: 'messages', label: 'Message', Icon: MessagesSquare },
-                  { key: 'orders', label: 'Track Order', Icon: Package },
-                ] as const)
-          ).map(({ key, label, Icon }) => {
+        <div
+          className={`grid items-center h-14 px-1 ${
+            isAdmin ? 'grid-cols-6' : 'grid-cols-5'
+          }`}
+        >
+          {mobileNavItems.map(({ key, label, Icon }) => {
             const active = activeView === key;
             return (
-              <button
+              <motion.button
                 key={key}
                 type="button"
-                onClick={() => {
-                  setActiveView(key);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-lg transition-colors cursor-pointer ${
-                  active ? 'text-[#86EFAC]' : 'text-[#B8B5AE] hover:text-[#F5F3EE]'
+                whileTap={{ scale: 0.9 }}
+                onClick={() => navigateTo(key)}
+                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded transition-colors cursor-pointer ${
+                  active ? 'text-white' : 'text-[#E8C79B]/80 hover:text-white'
                 }`}
               >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2.25 : 1.75} />
-                <span className="text-[9.5px] sm:text-[10px] font-medium tracking-tight whitespace-nowrap">
-                  {label}
-                </span>
-              </button>
+                {active && (
+                  <motion.span
+                    layoutId="mobile-nav-indicator"
+                    transition={TAB_SPRING}
+                    className="absolute top-0 inset-x-3 h-[2px] bg-[#E8C79B]"
+                  />
+                )}
+                <Icon className="w-4 h-4" strokeWidth={active ? 2.25 : 1.75} />
+                <span className="text-[10px] font-medium whitespace-nowrap">{label}</span>
+              </motion.button>
             );
           })}
         </div>
@@ -1218,36 +930,47 @@ function MarketplaceShell() {
 
       <OfflineIndicator />
 
-      {activeProduct && (
-        <ProductDetailModal
-          product={activeProduct}
-          currency={currency}
-          destinationCountry={destinationCountry}
-          allProducts={products}
-          viewedProductIds={viewedProductIds}
-          cartItems={cartItems}
-          onClose={() => setActiveProduct(null)}
-          onSelectProduct={(p) => openProductDetail(p)}
-          onAddToCart={(p, qty, variation) => addToCart(p, qty, variation)}
-          onBuyNow={(p, qty, variation) => {
-            addToCart(p, qty, variation);
-            setActiveProduct(null);
-            setBagInitialStep('checkout');
-            setBagOpen(true);
-          }}
-          onMessageSeller={(p) => {
-            setActiveProduct(null);
-            setChatLaunchTarget({
-              sellerId: p.vendorId,
-              sellerName: p.vendorName,
-              productId: p.id,
-              productTitle: p.title,
-            });
-            setActiveView('messages');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {activeProduct && (
+          <ProductDetailModal
+            key={activeProduct.id}
+            product={activeProduct}
+            currency={currency}
+            destinationCountry={destinationCountry}
+            allProducts={products}
+            viewedProductIds={viewedProductIds}
+            cartItems={cartItems}
+            onClose={() => setActiveProduct(null)}
+            onSelectProduct={(p) => openProductDetail(p)}
+            onAddToCart={(p, qty, variation) => addToCart(p, qty, variation)}
+            onBuyNow={(p, qty, variation) => handleBuyNow(p, qty, variation)}
+            onMessageSeller={(p) => {
+              setActiveProduct(null);
+              if (!firebaseUser || !isAccountVerified) {
+                setChatLaunchTarget({
+                  sellerId: p.vendorId,
+                  sellerName: p.vendorName,
+                  productId: p.id,
+                  productTitle: p.title,
+                });
+                requireSignIn('Sign in to chat with the seller.', {
+                  type: 'view',
+                  view: 'messages',
+                });
+                return;
+              }
+              setChatLaunchTarget({
+                sellerId: p.vendorId,
+                sellerName: p.vendorName,
+                productId: p.id,
+                productTitle: p.title,
+              });
+              setActiveView('messages');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <CartCheckoutDrawer
         isOpen={bagOpen}
@@ -1260,6 +983,10 @@ function MarketplaceShell() {
         onUpdateQty={updateCartQty}
         onRemoveItem={removeFromCart}
         onClearCart={() => setCartItems([])}
+        onRequireSignIn={(reason) => {
+          setBagOpen(false);
+          requireSignIn(reason, { type: 'checkout' });
+        }}
         onOrderConfirmed={(trackingCode) => {
           setOrdersTab('placed');
           setTrackingLookupCode(trackingCode);
@@ -1274,16 +1001,29 @@ function MarketplaceShell() {
             : undefined
         }
       />
+
+      <SignInModal
+        isOpen={signInOpen}
+        reason={signInReason}
+        onClose={() => {
+          setSignInOpen(false);
+          setSignInReason(null);
+          setPendingAfterAuth(null);
+        }}
+        onReady={handleAuthReady}
+      />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <FirebaseProvider>
-        <MarketplaceShell />
-      </FirebaseProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <FirebaseProvider>
+          <MarketplaceShell />
+        </FirebaseProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

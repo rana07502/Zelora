@@ -21,12 +21,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Meridian Global Exchange',
-          short_name: 'Meridian',
+          name: 'Zelora',
+          short_name: 'Zelora',
           description:
-            'Shop curated design objects worldwide with multi-currency pricing, secure card checkout, and global customs tracking.',
-          theme_color: '#0B1020',
-          background_color: '#0B1020',
+            'Browse curated goods freely and sign in only when ready to buy, with multi-currency pricing and global delivery tracking.',
+          theme_color: '#4A2310',
+          background_color: '#F5EFE6',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
@@ -91,7 +91,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

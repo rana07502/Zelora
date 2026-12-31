@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { addDoc, collection, doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { BookmarkPlus, CheckCircle2, CreditCard, Lock, MapPin, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import {
@@ -13,7 +14,7 @@ import {
   formatMoneyFromUsdCents,
   GLOBAL_DESTINATIONS,
 } from '../lib/currency';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, getUserDocId, handleFirestoreError, OperationType } from '../lib/firebase';
 import type { CardBrand, CartItem, CurrencyCode, PaymentGateway } from '../types/marketplace';
 import { CardBrandLogo } from './CardBrandLogo';
 import { useMarketplaceAuth } from './FirebaseProvider';
@@ -33,6 +34,7 @@ interface CartCheckoutDrawerProps {
   onClearCart: () => void;
   onOrderConfirmed?: (trackingNumber: string) => void;
   onOpenSavedOrders?: () => void;
+  onRequireSignIn?: (reason: string) => void;
 }
 
 const STORAGE_LOCATION_PRESETS = ['Main Hold', 'Priority Queue', 'Office Batch', 'Warehouse Reserve'];
@@ -50,10 +52,12 @@ export function CartCheckoutDrawer({
   onClearCart,
   onOrderConfirmed,
   onOpenSavedOrders,
+  onRequireSignIn,
 }: CartCheckoutDrawerProps) {
   const {
     firebaseUser,
     userProfile,
+    isAccountVerified,
     isAdmin,
     savedCards,
     authBusy,
@@ -121,6 +125,16 @@ export function CartCheckoutDrawer({
 
   const startCheckout = () => {
     setCheckoutError(null);
+    if (!firebaseUser || !isAccountVerified) {
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in to buy products and complete checkout.');
+        return;
+      }
+      if (!firebaseUser) {
+        void signInWithGoogle();
+        return;
+      }
+    }
     if (!recipientName && firebaseUser?.displayName) {
       setRecipientName(firebaseUser.displayName);
     }
@@ -140,6 +154,10 @@ export function CartCheckoutDrawer({
     if (!isOpen) return;
     setCheckoutError(null);
     if (initialStep === 'checkout' && cartItems.length > 0) {
+      if (!firebaseUser || !isAccountVerified) {
+        setStep('bag');
+        return;
+      }
       if (!recipientName && firebaseUser?.displayName) {
         setRecipientName(firebaseUser.displayName);
       }
@@ -161,13 +179,15 @@ export function CartCheckoutDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialStep]);
 
-  if (!isOpen) return null;
-
   const activeBrand = detectCardBrand(cardNumber, selectedCardBrand);
 
   const handleSaveOrderToLocation = async () => {
     setCheckoutError(null);
-    if (!firebaseUser) {
+    if (!firebaseUser || !isAccountVerified) {
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in to save orders for later.');
+        return;
+      }
       await signInWithGoogle();
       return;
     }
@@ -203,7 +223,7 @@ export function CartCheckoutDrawer({
 
     setSavingOrder(true);
     try {
-      await setDoc(doc(db, 'users', firebaseUser.uid, 'savedOrders', savedOrderId), {
+      await setDoc(doc(db, 'users', getUserDocId(firebaseUser), 'savedOrders', savedOrderId), {
         ownerId: firebaseUser.uid,
         ownerEmail: firebaseUser.email || 'buyer@gmail.com',
         storageLocation: chosenLocation,
@@ -251,7 +271,7 @@ export function CartCheckoutDrawer({
         handleFirestoreError(
           error,
           OperationType.CREATE,
-          `users/${firebaseUser.uid}/savedOrders/${savedOrderId}`
+          `users/${getUserDocId(firebaseUser)}/savedOrders/${savedOrderId}`
         );
       } catch {
         // Logged with context
@@ -266,7 +286,11 @@ export function CartCheckoutDrawer({
     e.preventDefault();
     setCheckoutError(null);
 
-    if (!firebaseUser) {
+    if (!firebaseUser || !isAccountVerified) {
+      if (onRequireSignIn) {
+        onRequireSignIn('Sign in to complete your purchase.');
+        return;
+      }
       const user = await signInWithGoogle();
       if (!user) return;
       return;
@@ -313,7 +337,7 @@ export function CartCheckoutDrawer({
         paymentLast4 = tokenized.last4;
 
         if (saveCardToAccount) {
-          const cardsPath = `users/${firebaseUser.uid}/paymentMethods`;
+          const cardsPath = `users/${getUserDocId(firebaseUser)}/paymentMethods`;
           try {
             await addDoc(collection(db, cardsPath), {
               ownerId: firebaseUser.uid,
@@ -443,17 +467,37 @@ export function CartCheckoutDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Shopping Bag and Checkout"
-    >
-      <div className="bg-[#0B1020] w-full max-w-lg h-[100dvh] flex flex-col border-l border-white/10 shadow-2xl">
-        {/* Header */}
-        <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-white/10 bg-[#121933] flex items-center justify-between">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="cart-drawer-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setStep('bag');
+              onClose();
+            }
+          }}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Shopping Bag and Checkout"
+        >
+          <motion.div
+            key="cart-drawer-panel"
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ type: 'spring', stiffness: 360, damping: 36, mass: 0.9 }}
+            className="bg-[#F5EFE6] w-full max-w-lg h-[100dvh] flex flex-col border-l border-[#DFD3C3] shadow-2xl"
+          >
+            {/* Header */}
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#DFD3C3] bg-[#FFFDF9] flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-semibold text-[#F5F3EE]">
+            <h2 className="text-xl font-semibold text-[#231108]">
               {step === 'bag'
                 ? 'Shopping Bag'
                 : step === 'checkout'
@@ -462,7 +506,7 @@ export function CartCheckoutDrawer({
                     ? 'Order Stored for Later'
                     : 'Order Confirmed'}
             </h2>
-            <p className="text-xs text-[#B8B5AE] mt-0.5">
+            <p className="text-xs text-[#624B3B] mt-0.5">
               Settlement currency: {currency} · Shipping to {destinationCountry}
             </p>
           </div>
@@ -472,7 +516,7 @@ export function CartCheckoutDrawer({
               setStep('bag');
               onClose();
             }}
-            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#B8B5AE] hover:text-[#F5F3EE] rounded-lg hover:bg-white/5 cursor-pointer"
+            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#624B3B] hover:text-[#231108] rounded-lg hover:bg-[#EDE3D4] cursor-pointer"
             aria-label="Close drawer"
           >
             <X className="w-5 h-5" />
@@ -480,21 +524,27 @@ export function CartCheckoutDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="flex-1 overflow-y-auto px-6 py-6"
+        >
           {step === 'saved' && savedOrderSummary ? (
             <div className="space-y-6">
-              <div className="p-6 bg-[#121933] border border-white/10 rounded-2xl space-y-4">
-                <div className="flex items-center gap-3 text-[#86EFAC]">
+              <div className="p-6 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl space-y-4">
+                <div className="flex items-center gap-3 text-[#B85312]">
                   <BookmarkPlus className="w-6 h-6" />
                   <span className="text-sm font-semibold">Saved to Your Order Vault</span>
                 </div>
                 <div>
-                  <h3 className="text-xl font-semibold text-[#F5F3EE]">
+                  <h3 className="text-xl font-semibold text-[#231108]">
                     {savedOrderSummary.savedOrderId}
                   </h3>
-                  <p className="mt-1.5 text-sm text-[#D8D4CC]">
+                  <p className="mt-1.5 text-sm text-[#4A3527]">
                     Stored in{' '}
-                    <span className="font-semibold text-[#86EFAC]">
+                    <span className="font-semibold text-[#B85312]">
                       {savedOrderSummary.storageLocation}
                     </span>{' '}
                     ({savedOrderSummary.itemCount}{' '}
@@ -502,9 +552,9 @@ export function CartCheckoutDrawer({
                     until you choose to place the order.
                   </p>
                 </div>
-                <div className="pt-4 border-t border-white/10 flex items-center justify-between text-sm">
-                  <span className="text-[#B8B5AE]">Estimated Total</span>
-                  <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                <div className="pt-4 border-t border-[#DFD3C3] flex items-center justify-between text-sm">
+                  <span className="text-[#624B3B]">Estimated Total</span>
+                  <span className="font-mono-data font-semibold text-[#231108]">
                     {formatMoneyFromUsdCents(savedOrderSummary.totalUsdCents, currency)}
                   </span>
                 </div>
@@ -518,7 +568,7 @@ export function CartCheckoutDrawer({
                     onClose();
                     onOpenSavedOrders();
                   }}
-                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
                 >
                   Open Saved Orders ({savedOrderSummary.storageLocation})
                 </button>
@@ -526,24 +576,24 @@ export function CartCheckoutDrawer({
             </div>
           ) : step === 'confirmed' && confirmedOrder ? (
             <div className="space-y-6">
-              <div className="p-6 bg-[#121933] border border-white/10 rounded-2xl">
-                <div className="flex items-center gap-3 text-[#86EFAC]">
+              <div className="p-6 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl">
+                <div className="flex items-center gap-3 text-[#B85312]">
                   <CheckCircle2 className="w-6 h-6" />
                   <span className="text-sm font-semibold">
                     Payment Verified · Tracking Issued in 2–3 Days
                   </span>
                 </div>
-                <h3 className="mt-4 text-2xl font-semibold text-[#F5F3EE]">
+                <h3 className="mt-4 text-2xl font-semibold text-[#231108]">
                   Order #{confirmedOrder.orderId}
                 </h3>
-                <p className="mt-2 text-sm text-[#D8D4CC] leading-relaxed">
+                <p className="mt-2 text-sm text-[#4A3527] leading-relaxed">
                   Your order is confirmed via {confirmedOrder.carrier} (Delivery in {shippingInfo.etaLabel}). The store owner will prepare your parcel and send your courier tracking number within{' '}
-                  <span className="font-semibold text-[#F5F3EE]">2–3 business days</span>.
+                  <span className="font-semibold text-[#231108]">2–3 business days</span>.
                 </p>
 
-                <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between text-sm">
-                  <span className="text-[#B8B5AE]">Total Charged</span>
-                  <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                <div className="mt-5 pt-4 border-t border-[#DFD3C3] flex items-center justify-between text-sm">
+                  <span className="text-[#624B3B]">Total Charged</span>
+                  <span className="font-mono-data font-semibold text-[#231108]">
                     {formatMoneyFromUsdCents(confirmedOrder.totalUsdCents, currency)}
                   </span>
                 </div>
@@ -557,7 +607,7 @@ export function CartCheckoutDrawer({
                     onClose();
                     onOrderConfirmed('');
                   }}
-                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
                 >
                   View Order Status (Tracking Pending)
                 </button>
@@ -568,7 +618,7 @@ export function CartCheckoutDrawer({
                     setStep('bag');
                     onClose();
                   }}
-                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
                 >
                   Continue Shopping
                 </button>
@@ -577,8 +627,8 @@ export function CartCheckoutDrawer({
           ) : step === 'bag' ? (
             cartItems.length === 0 ? (
               <div className="py-16 text-center">
-                <p className="text-base font-medium text-[#F5F3EE]">Your bag is currently empty.</p>
-                <p className="mt-1 text-sm text-[#B8B5AE]">
+                <p className="text-base font-medium text-[#231108]">Your bag is currently empty.</p>
+                <p className="mt-1 text-sm text-[#624B3B]">
                   Explore curated design objects from studios around the world.
                 </p>
               </div>
@@ -590,9 +640,9 @@ export function CartCheckoutDrawer({
                   return (
                     <div
                       key={cartKey}
-                      className="flex gap-4 pb-5 border-b border-white/10 last:border-b-0"
+                      className="flex gap-4 pb-5 border-b border-[#DFD3C3] last:border-b-0"
                     >
-                      <div className="w-24 h-20 bg-[#121933] border border-white/10 rounded-xl shrink-0 overflow-hidden">
+                      <div className="w-24 h-20 bg-[#FFFDF9] border border-[#DFD3C3] rounded-xl shrink-0 overflow-hidden">
                         <ProductVisual
                           imageUrl={variation?.imageUrl || product.imageUrl}
                           visualVariant={product.visualVariant}
@@ -602,49 +652,49 @@ export function CartCheckoutDrawer({
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-[#F5F3EE] truncate">
+                          <h3 className="text-sm font-semibold text-[#231108] truncate">
                             {product.title}
                           </h3>
                           <button
                             type="button"
                             onClick={() => onRemoveItem(cartKey)}
-                            className="text-[#B8B5AE] hover:text-[#86EFAC] p-1 cursor-pointer"
+                            className="text-[#624B3B] hover:text-[#A0460E] p-1 cursor-pointer"
                             aria-label={`Remove ${product.title}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                         {variation && (
-                          <p className="text-xs font-medium text-[#86EFAC]">
+                          <p className="text-xs font-medium text-[#B85312]">
                             Option: {variation.label}
                           </p>
                         )}
-                        <p className="text-xs text-[#B8B5AE]">
+                        <p className="text-xs text-[#624B3B]">
                           {product.vendorName} · Ships from {product.originCountry}
                         </p>
                         <div className="mt-3 flex items-center justify-between">
-                          <div className="flex items-center border border-white/15 bg-[#121933] rounded-xl overflow-hidden">
+                          <div className="flex items-center border border-[#D4C5B2] bg-[#FFFDF9] rounded-xl overflow-hidden">
                             <button
                               type="button"
                               onClick={() => onUpdateQty(cartKey, quantity - 1)}
-                              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#F5F3EE] hover:bg-white/5 cursor-pointer"
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#231108] hover:bg-[#EDE3D4] cursor-pointer"
                               aria-label="Decrease quantity"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
-                            <span className="w-8 text-center text-xs font-medium tabular-nums text-[#F5F3EE]">
+                            <span className="w-8 text-center text-xs font-medium tabular-nums text-[#231108]">
                               {quantity}
                             </span>
                             <button
                               type="button"
                               onClick={() => onUpdateQty(cartKey, quantity + 1)}
-                              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#F5F3EE] hover:bg-white/5 cursor-pointer"
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#231108] hover:bg-[#EDE3D4] cursor-pointer"
                               aria-label="Increase quantity"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
-                          <span className="text-sm font-mono-data font-medium text-[#F5F3EE]">
+                          <span className="text-sm font-mono-data font-medium text-[#231108]">
                             {formatMoneyFromUsdCents(unitPrice * quantity, currency)}
                           </span>
                         </div>
@@ -654,10 +704,10 @@ export function CartCheckoutDrawer({
                 })}
 
                 {isAdmin && (
-                  <div className="pt-4 border-t border-white/10 space-y-2.5">
+                  <div className="pt-4 border-t border-[#DFD3C3] space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-medium text-[#F5F3EE] flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#86EFAC]" />
+                      <label className="text-xs font-medium text-[#231108] flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#B85312]" />
                         <span>Storage Location (for Save Order)</span>
                       </label>
                     </div>
@@ -669,8 +719,8 @@ export function CartCheckoutDrawer({
                           onClick={() => setStorageLocation(loc)}
                           className={`px-2.5 py-1 text-[11px] rounded-lg border transition-colors cursor-pointer ${
                             storageLocation === loc
-                              ? 'border-[#6EE7B7] bg-[#6EE7B7]/15 text-[#86EFAC] font-medium'
-                              : 'border-white/15 bg-[#121933] text-[#B8B5AE] hover:text-[#F5F3EE]'
+                              ? 'border-[#B85312] bg-[#B85312]/12 text-[#B85312] font-medium'
+                              : 'border-[#D4C5B2] bg-[#FFFDF9] text-[#624B3B] hover:text-[#231108]'
                           }`}
                         >
                           {loc}
@@ -683,10 +733,10 @@ export function CartCheckoutDrawer({
                       value={storageLocation}
                       onChange={(e) => setStorageLocation(e.target.value)}
                       placeholder="Custom location (e.g. Main Hold, Lahore Hub)"
-                      className="w-full px-3 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      className="w-full px-3 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                     />
                     {checkoutError && (
-                      <p className="text-xs text-[#BBF7D0]">{checkoutError}</p>
+                      <p className="text-xs text-[#196432]">{checkoutError}</p>
                     )}
                   </div>
                 )}
@@ -695,15 +745,15 @@ export function CartCheckoutDrawer({
           ) : (
             <form id="checkout-form" onSubmit={handlePlaceOrder} className="space-y-6">
               {!firebaseUser && (
-                <div className="p-4 bg-[#121933] border border-white/10 rounded-2xl">
-                  <p className="text-sm font-semibold text-[#F5F3EE]">
+                <div className="p-4 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl">
+                  <p className="text-sm font-semibold text-[#231108]">
                     Sign in with Gmail to complete your order
                   </p>
-                  <p className="mt-1 text-xs text-[#B8B5AE]">
+                  <p className="mt-1 text-xs text-[#624B3B]">
                     Your receipt, saved payment cards, and global shipment tracking stay linked to your Google account.
                   </p>
                   {authError && (
-                    <p className="mt-3 text-xs text-[#BBF7D0] bg-[#14532D]/40 px-3 py-2 border border-[#6EE7B7]/40 rounded-xl">
+                    <p className="mt-3 text-xs text-[#196432] bg-[#ECFDF5] px-3 py-2 border border-[#B85312]/45 rounded-xl">
                       {authError}
                     </p>
                   )}
@@ -711,7 +761,7 @@ export function CartCheckoutDrawer({
                     type="button"
                     disabled={authBusy}
                     onClick={() => void signInWithGoogle()}
-                    className="mt-3 w-full py-2.5 px-4 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-60 cursor-pointer"
+                    className="mt-3 w-full py-2.5 px-4 min-h-[44px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-60 cursor-pointer"
                   >
                     {authBusy ? 'Signing in...' : 'Continue with Google / Gmail'}
                   </button>
@@ -720,82 +770,82 @@ export function CartCheckoutDrawer({
 
               {/* Global Shipping Destination */}
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-[#F5F3EE]">1. Global Shipping Address</h3>
+                <h3 className="text-sm font-semibold text-[#231108]">1. Global Shipping Address</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-[#B8B5AE] mb-1">Destination Country</label>
+                    <label className="block text-xs text-[#624B3B] mb-1">Destination Country</label>
                     <select
                       value={destinationCountry}
                       onChange={(e) => onChangeDestination(e.target.value)}
-                      className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                     >
                       {GLOBAL_DESTINATIONS.map((dest) => (
-                        <option key={dest.name} value={dest.name} className="bg-[#121933] text-[#F5F3EE]">
+                        <option key={dest.name} value={dest.name} className="bg-[#FFFDF9] text-[#231108]">
                           {dest.name}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#B8B5AE] mb-1">Recipient Full Name</label>
+                    <label className="block text-xs text-[#624B3B] mb-1">Recipient Full Name</label>
                     <input
                       type="text"
                       required
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
                       placeholder="Full name"
-                      className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                     />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-[#B8B5AE] mb-1">City / Province</label>
+                    <label className="block text-xs text-[#624B3B] mb-1">City / Province</label>
                     <input
                       type="text"
                       required
                       value={shippingCity}
                       onChange={(e) => setShippingCity(e.target.value)}
                       placeholder="e.g. London, Tokyo, Lahore"
-                      className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#B8B5AE] mb-1">Postal / ZIP Code</label>
+                    <label className="block text-xs text-[#624B3B] mb-1">Postal / ZIP Code</label>
                     <input
                       type="text"
                       required
                       value={shippingPostalCode}
                       onChange={(e) => setShippingPostalCode(e.target.value)}
                       placeholder="Postal code"
-                      className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Street Address</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Street Address</label>
                   <input
                     type="text"
                     required
                     value={shippingAddress}
                     onChange={(e) => setShippingAddress(e.target.value)}
                     placeholder="Street, apartment, or suite number"
-                    className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                    className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                   />
                 </div>
               </div>
 
               {/* Secure Payment Gateway */}
-              <div className="space-y-3 pt-4 border-t border-white/10">
+              <div className="space-y-3 pt-4 border-t border-[#DFD3C3]">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-[#F5F3EE]">2. Secure Payment Gateway</h3>
-                  <span className="inline-flex items-center gap-1 text-xs text-[#B8B5AE]">
-                    <Lock className="w-3.5 h-3.5 text-[#86EFAC]" />
+                  <h3 className="text-sm font-semibold text-[#231108]">2. Secure Payment Gateway</h3>
+                  <span className="inline-flex items-center gap-1 text-xs text-[#624B3B]">
+                    <Lock className="w-3.5 h-3.5 text-[#B85312]" />
                     Tokenized TLS
                   </span>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5 bg-[#121933] p-1 border border-white/10 rounded-xl">
+                <div className="grid grid-cols-4 gap-1.5 bg-[#FFFDF9] p-1 border border-[#DFD3C3] rounded-xl">
                   {(['Card', 'GooglePay', 'ApplePay', 'BankWire'] as PaymentGateway[]).map((gw) => (
                     <button
                       key={gw}
@@ -803,8 +853,8 @@ export function CartCheckoutDrawer({
                       onClick={() => setGateway(gw)}
                       className={`py-2 px-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                         gateway === gw
-                          ? 'bg-[#6EE7B7] text-[#0B1020] font-semibold'
-                          : 'text-[#B8B5AE] hover:text-[#F5F3EE]'
+                          ? 'bg-[#B85312] text-white font-semibold'
+                          : 'text-[#624B3B] hover:text-[#231108]'
                       }`}
                     >
                       {gw === 'Card'
@@ -819,17 +869,17 @@ export function CartCheckoutDrawer({
                 </div>
 
                 {gateway === 'Card' ? (
-                  <div className="space-y-3 bg-[#121933] p-4 border border-white/10 rounded-2xl">
+                  <div className="space-y-3 bg-[#FFFDF9] p-4 border border-[#DFD3C3] rounded-2xl">
                     {savedCards.length > 0 && (
                       <div className="space-y-2">
-                        <p className="text-xs font-medium text-[#B8B5AE]">Saved Payment Cards</p>
+                        <p className="text-xs font-medium text-[#624B3B]">Saved Payment Cards</p>
                         {savedCards.map((card) => (
                           <label
                             key={card.id}
                             className={`flex items-center justify-between p-2.5 border rounded-xl cursor-pointer text-sm ${
                               selectedCardId === card.id
-                                ? 'border-[#6EE7B7] bg-[#6EE7B7]/10'
-                                : 'border-white/10 bg-[#0B1020]'
+                                ? 'border-[#B85312] bg-[#B85312]/10'
+                                : 'border-[#DFD3C3] bg-[#F5EFE6]'
                             }`}
                           >
                             <span className="flex items-center gap-2.5">
@@ -839,13 +889,13 @@ export function CartCheckoutDrawer({
                                 checked={selectedCardId === card.id}
                                 onChange={() => setSelectedCardId(card.id)}
                               />
-                              <CreditCard className="w-4 h-4 text-[#86EFAC]" />
-                              <span className="font-medium text-[#F5F3EE]">{card.brand}</span>
-                              <span className="font-mono-data text-xs text-[#B8B5AE]">
+                              <CreditCard className="w-4 h-4 text-[#B85312]" />
+                              <span className="font-medium text-[#231108]">{card.brand}</span>
+                              <span className="font-mono-data text-xs text-[#624B3B]">
                                 •••• {card.last4}
                               </span>
                             </span>
-                            <span className="text-xs text-[#B8B5AE] tabular-nums">
+                            <span className="text-xs text-[#624B3B] tabular-nums">
                               {String(card.expMonth).padStart(2, '0')}/{card.expYear}
                             </span>
                           </label>
@@ -853,8 +903,8 @@ export function CartCheckoutDrawer({
                         <label
                           className={`flex items-center gap-2.5 p-2.5 border rounded-xl cursor-pointer text-sm ${
                             selectedCardId === 'new'
-                              ? 'border-[#6EE7B7] bg-[#6EE7B7]/10'
-                              : 'border-white/10 bg-[#0B1020]'
+                              ? 'border-[#B85312] bg-[#B85312]/10'
+                              : 'border-[#DFD3C3] bg-[#F5EFE6]'
                           }`}
                         >
                           <input
@@ -863,7 +913,7 @@ export function CartCheckoutDrawer({
                             checked={selectedCardId === 'new'}
                             onChange={() => setSelectedCardId('new')}
                           />
-                          <span className="font-medium text-[#F5F3EE]">Add a new payment card</span>
+                          <span className="font-medium text-[#231108]">Add a new payment card</span>
                         </label>
                       </div>
                     )}
@@ -880,7 +930,7 @@ export function CartCheckoutDrawer({
                         />
 
                         <div>
-                          <label className="block text-xs text-[#B8B5AE] mb-1.5">
+                          <label className="block text-xs text-[#624B3B] mb-1.5">
                             Select International Card Network
                           </label>
                           <div className="grid grid-cols-4 gap-2">
@@ -893,8 +943,8 @@ export function CartCheckoutDrawer({
                                 onClick={() => setSelectedCardBrand(net.brand)}
                                 className={`py-2 px-2 min-h-[44px] flex items-center justify-center border rounded-xl transition-all cursor-pointer ${
                                   activeBrand === net.brand
-                                    ? 'border-[#6EE7B7] bg-[#1A2444] ring-2 ring-[#6EE7B7]/35'
-                                    : 'border-white/15 bg-[#0B1020] hover:border-[#6EE7B7]/50'
+                                    ? 'border-[#B85312] bg-[#EFE5D7] ring-2 ring-[#B85312]/30'
+                                    : 'border-[#D4C5B2] bg-[#F5EFE6] hover:border-[#B85312]/60'
                                 }`}
                               >
                                 <CardBrandLogo brand={net.brand} size="md" />
@@ -904,7 +954,7 @@ export function CartCheckoutDrawer({
                         </div>
 
                         <div>
-                          <label className="block text-xs text-[#B8B5AE] mb-1">
+                          <label className="block text-xs text-[#624B3B] mb-1">
                             Cardholder Name
                           </label>
                           <input
@@ -912,12 +962,12 @@ export function CartCheckoutDrawer({
                             value={cardholderName}
                             onChange={(e) => setCardholderName(e.target.value)}
                             placeholder={recipientName || 'Name on card'}
-                            className="w-full px-3 py-2 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                            className="w-full px-3 py-2 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                           />
                         </div>
                         <div>
                           <div className="flex items-center justify-between mb-1">
-                            <label className="text-xs text-[#B8B5AE]">
+                            <label className="text-xs text-[#624B3B]">
                               Card Number (Any 4–19 digits)
                             </label>
                             <CardBrandLogo brand={activeBrand} size="sm" />
@@ -932,34 +982,34 @@ export function CartCheckoutDrawer({
                               setSelectedCardBrand(detectCardBrand(cleaned, selectedCardBrand));
                             }}
                             placeholder="Any card number (e.g. 4242 4242 4242 4242 or 4 digits)"
-                            className="w-full px-3 py-2 text-sm font-mono-data text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                            className="w-full px-3 py-2 text-sm font-mono-data text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                           />
                         </div>
                         <div className="grid grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-xs text-[#B8B5AE] mb-1">Exp Month</label>
+                            <label className="block text-xs text-[#624B3B] mb-1">Exp Month</label>
                             <input
                               type="number"
                               min={1}
                               max={12}
                               value={expMonth}
                               onChange={(e) => setExpMonth(e.target.value)}
-                              className="w-full px-3 py-2 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                              className="w-full px-3 py-2 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs text-[#B8B5AE] mb-1">Exp Year</label>
+                            <label className="block text-xs text-[#624B3B] mb-1">Exp Year</label>
                             <input
                               type="number"
                               min={2025}
                               max={2050}
                               value={expYear}
                               onChange={(e) => setExpYear(e.target.value)}
-                              className="w-full px-3 py-2 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                              className="w-full px-3 py-2 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs text-[#B8B5AE] mb-1">CVC</label>
+                            <label className="block text-xs text-[#624B3B] mb-1">CVC</label>
                             <input
                               type="password"
                               inputMode="numeric"
@@ -967,11 +1017,11 @@ export function CartCheckoutDrawer({
                               value={cvc}
                               onChange={(e) => setCvc(e.target.value.replace(/\D/g, ''))}
                               placeholder="123"
-                              className="w-full px-3 py-2 text-sm font-mono-data text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl"
+                              className="w-full px-3 py-2 text-sm font-mono-data text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                             />
                           </div>
                         </div>
-                        <label className="flex items-center gap-2 text-xs text-[#D8D4CC] cursor-pointer">
+                        <label className="flex items-center gap-2 text-xs text-[#4A3527] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={saveCardToAccount}
@@ -983,55 +1033,55 @@ export function CartCheckoutDrawer({
                     )}
                   </div>
                 ) : (
-                  <div className="p-4 bg-[#121933] border border-white/10 rounded-2xl text-xs text-[#D8D4CC]">
-                    <p className="font-medium text-[#F5F3EE]">
+                  <div className="p-4 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl text-xs text-[#4A3527]">
+                    <p className="font-medium text-[#231108]">
                       {gateway === 'GooglePay'
                         ? 'Google Pay Express Settlement'
                         : gateway === 'ApplePay'
                           ? 'Apple Pay Express Settlement'
                           : 'SWIFT International Bank Wire'}
                     </p>
-                    <p className="mt-1 text-[#B8B5AE]">
+                    <p className="mt-1 text-[#624B3B]">
                       {gateway === 'BankWire'
                         ? 'Sandbox wire settlement reference will be generated on your order receipt.'
                         : 'Sandbox multi-currency gateway authorization with zero foreign-transaction markup.'}
                     </p>
                   </div>
                 )}
-                <p className="text-[11px] text-[#B8B5AE]">
+                <p className="text-[11px] text-[#624B3B]">
                   Checkout runs in sandbox gateway mode: orders, tokenized card last-4 details, and tracking records are saved without moving real bank funds.
                 </p>
               </div>
 
               {checkoutError && (
-                <p className="text-xs text-[#BBF7D0] bg-[#14532D]/40 px-3 py-2.5 border border-[#6EE7B7]/40 rounded-xl">
+                <p className="text-xs text-[#196432] bg-[#ECFDF5] px-3 py-2.5 border border-[#B85312]/45 rounded-xl">
                   {checkoutError}
                 </p>
               )}
             </form>
           )}
-        </div>
+        </motion.div>
 
         {/* Footer Summary */}
         {step !== 'confirmed' && step !== 'saved' && cartItems.length > 0 && (
-          <div className="px-5 sm:px-6 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-[#121933] space-y-3">
-            <div className="flex items-center justify-between text-xs text-[#B8B5AE]">
+          <div className="px-5 sm:px-6 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#DFD3C3] bg-[#FFFDF9] space-y-3">
+            <div className="flex items-center justify-between text-xs text-[#624B3B]">
               <span>Subtotal ({cartItems.reduce((a, b) => a + b.quantity, 0)} items)</span>
-              <span className="font-mono-data text-[#F5F3EE]">
+              <span className="font-mono-data text-[#231108]">
                 {formatMoneyFromUsdCents(subtotalUsdCents, currency)}
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs text-[#B8B5AE]">
+            <div className="flex items-center justify-between text-xs text-[#624B3B]">
               <span>
                 Global Express ({destinationCountry} · {shippingInfo.etaLabel})
               </span>
-              <span className="font-mono-data text-[#F5F3EE]">
+              <span className="font-mono-data text-[#231108]">
                 {shippingInfo.freeShippingApplied
                   ? 'Complimentary'
                   : formatMoneyFromUsdCents(shippingInfo.shippingUsdCents, currency)}
               </span>
             </div>
-            <div className="pt-2 border-t border-white/10 flex items-center justify-between text-base font-semibold text-[#F5F3EE]">
+            <div className="pt-2 border-t border-[#DFD3C3] flex items-center justify-between text-base font-semibold text-[#231108]">
               <span>Total</span>
               <span className="font-mono-data">
                 {formatMoneyFromUsdCents(totalUsdCents, currency)}
@@ -1043,18 +1093,22 @@ export function CartCheckoutDrawer({
                 <button
                   type="button"
                   onClick={startCheckout}
-                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-[4px] hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  Proceed to Global Checkout
+                  {!firebaseUser
+                    ? 'Sign in to Checkout'
+                    : !isAccountVerified
+                      ? 'Verify Account to Checkout'
+                      : 'Proceed to Global Checkout'}
                 </button>
                 {isAdmin && (
                   <button
                     type="button"
                     disabled={savingOrder}
                     onClick={() => void handleSaveOrderToLocation()}
-                    className="w-full py-3 px-4 min-h-[44px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-[#F5F3EE] text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
+                    className="w-full py-3 px-4 min-h-[44px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-[#231108] text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    <BookmarkPlus className="w-4 h-4 text-[#86EFAC]" />
+                    <BookmarkPlus className="w-4 h-4 text-[#B85312]" />
                     <span>
                       {savingOrder
                         ? 'Saving Order...'
@@ -1069,7 +1123,7 @@ export function CartCheckoutDrawer({
                   <button
                     type="button"
                     onClick={() => setStep('bag')}
-                    className="px-4 py-3 min-h-[48px] border border-white/15 bg-[#0B1020] text-sm font-medium text-[#F5F3EE] rounded-xl hover:border-[#6EE7B7]/50 cursor-pointer"
+                    className="px-4 py-3 min-h-[48px] border border-[#D4C5B2] bg-[#F5EFE6] text-sm font-medium text-[#231108] rounded-xl hover:border-[#B85312]/60 cursor-pointer"
                   >
                     Back
                   </button>
@@ -1077,7 +1131,7 @@ export function CartCheckoutDrawer({
                     type="submit"
                     form="checkout-form"
                     disabled={placingOrder || savingOrder}
-                    className="flex-1 py-3 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    className="flex-1 py-3 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4" />
                     <span>
@@ -1094,9 +1148,9 @@ export function CartCheckoutDrawer({
                     type="button"
                     disabled={placingOrder || savingOrder}
                     onClick={() => void handleSaveOrderToLocation()}
-                    className="w-full py-2.5 px-4 min-h-[42px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-[#F5F3EE] text-xs font-medium rounded-xl inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-4 min-h-[42px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-[#231108] text-xs font-medium rounded-xl inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    <BookmarkPlus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                    <BookmarkPlus className="w-3.5 h-3.5 text-[#B85312]" />
                     <span>
                       {savingOrder
                         ? 'Storing Order...'
@@ -1108,7 +1162,9 @@ export function CartCheckoutDrawer({
             )}
           </div>
         )}
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

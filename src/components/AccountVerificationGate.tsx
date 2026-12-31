@@ -18,10 +18,18 @@ import {
   findCountryByName,
   splitInternationalPhone,
 } from '../lib/countryCodes';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, getUserDocId, handleFirestoreError, OperationType } from '../lib/firebase';
 import { useMarketplaceAuth } from './FirebaseProvider';
 
-export function AccountVerificationGate() {
+interface AccountVerificationGateProps {
+  embedded?: boolean;
+  onCancel?: () => void;
+}
+
+export function AccountVerificationGate({
+  embedded = false,
+  onCancel,
+}: AccountVerificationGateProps = {}) {
   const {
     firebaseUser,
     userProfile,
@@ -248,9 +256,10 @@ export function AccountVerificationGate() {
         return;
       }
 
-      const userPath = `users/${firebaseUser.uid}`;
+      const userDocId = getUserDocId(firebaseUser);
+      const userPath = `users/${userDocId}`;
       try {
-        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+        await updateDoc(doc(db, 'users', userDocId), {
           contactNumber: data.contactNumber,
           gmailVerified: true,
           verifiedEmail: data.email,
@@ -268,261 +277,280 @@ export function AccountVerificationGate() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#0B1020] text-[#F5F3EE] flex flex-col justify-center px-4 py-12 coral-glow">
-      <div className="max-w-md w-full mx-auto space-y-6">
-        <div className="text-center space-y-2">
-          <p className="font-display text-3xl font-semibold tracking-tight text-[#F5F3EE]">
-            Meridian
-          </p>
-          <p className="text-xs tracking-[0.16em] uppercase text-[#86EFAC]">
-            Account Verification Required
+  const cardContent = (
+    <div
+      className={
+        embedded
+          ? 'p-6 space-y-5 bg-[#FFFDF9] text-[#231108]'
+          : 'bg-[#FFFDF9] border border-[#DFD3C3] rounded-xl p-6 sm:p-8 shadow-xl space-y-6 text-[#231108]'
+      }
+    >
+      <div className="flex items-start gap-3">
+        <div className="p-2.5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-lg text-[#B85312] shrink-0">
+          <ShieldCheck className="w-5 h-5" />
+        </div>
+        <div>
+          <h1 className="text-lg font-bold text-[#231108]">
+            Verify Contact Number & Gmail
+          </h1>
+          <p className="mt-1 text-xs text-[#624B3B] leading-relaxed">
+            Enter your contact number and Gmail address to receive a 6-digit verification code before placing orders.
           </p>
         </div>
+      </div>
 
-        <div className="bg-[#121933] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-[0_28px_70px_-18px_rgba(0,0,0,0.75)] space-y-6">
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 bg-[#6EE7B7]/15 border border-[#6EE7B7]/35 rounded-xl text-[#86EFAC] shrink-0">
-              <ShieldCheck className="w-5 h-5" />
+      {!firebaseUser ? (
+        <div className="space-y-4 pt-3 border-t border-[#DFD3C3]">
+          <p className="text-xs text-[#624B3B] leading-relaxed">
+            First, sign in with your Google account so we can link your verified contact number and Gmail code to your account.
+          </p>
+
+          {authError && (
+            <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#991B1B] flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
             </div>
-            <div>
-              <h1 className="text-xl font-semibold text-[#F5F3EE]">
-                Verify Contact Number & Gmail
-              </h1>
-              <p className="mt-1 text-xs text-[#B8B5AE] leading-relaxed">
-                Enter your contact number and Gmail address to receive a verification code. Only verified users who enter the correct code can enter the app.
+          )}
+
+          <button
+            type="button"
+            disabled={authBusy}
+            onClick={() => void signInWithGoogle()}
+            className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-[4px] hover:bg-[#A0460E] active:scale-[0.98] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <span>{authBusy ? 'Signing in...' : 'Continue with Google / Gmail'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-5 pt-3 border-t border-[#DFD3C3]">
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-lg">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-[#624B3B]">
+                Signed in as
+              </p>
+              <p className="text-xs font-semibold text-[#231108] truncate">
+                {firebaseUser.email}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setStep('details');
+                setErrorMsg(null);
+                setInfoMsg(null);
+                void logout();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-[#624B3B] hover:text-[#231108] border border-[#DFD3C3] bg-[#FFFDF9] rounded-[4px] shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Switch</span>
+            </button>
           </div>
 
-          {!firebaseUser ? (
-            <div className="space-y-4 pt-2 border-t border-white/10">
-              <p className="text-xs text-[#D8D4CC] leading-relaxed">
-                First, sign in with your Google account so we can link your verified contact number and Gmail code to your account.
+          {emailConfigReady === false && (
+            <div className="p-3.5 bg-[#FFF7ED] border border-[#FDBA74] rounded-lg text-xs text-[#9A3412] space-y-1">
+              <p className="font-semibold text-[#7C2D12]">
+                Email Delivery Setup Issue
               </p>
+              <p className="leading-relaxed">
+                {emailConfigIssue || (
+                  <>
+                    Add <span className="font-mono-data">SMTP_USER</span> and{' '}
+                    <span className="font-mono-data">SMTP_PASS</span> (Gmail App Password) or{' '}
+                    <span className="font-mono-data">RESEND_API_KEY</span> so verification codes can be emailed to users&apos; Gmail inboxes.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
 
-              {authError && (
-                <div className="p-3 bg-[#14532D]/40 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0] flex items-start gap-2">
+          {step === 'details' ? (
+            <form onSubmit={handleSendCode} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#231108] mb-1.5">
+                  Contact Number <span className="text-[#B85312]">*</span>
+                </label>
+                <div className="flex items-stretch gap-2">
+                  <select
+                    aria-label="International country calling code"
+                    value={countryIso}
+                    onChange={(e) => setCountryIso(e.target.value)}
+                    className="w-[140px] sm:w-[152px] shrink-0 px-2.5 py-3 text-xs sm:text-sm font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] focus:outline-none focus:border-[#B85312] cursor-pointer truncate"
+                  >
+                    {COUNTRY_CALLING_CODES.map((c) => (
+                      <option
+                        key={c.iso}
+                        value={c.iso}
+                        className="bg-[#FFFDF9] text-[#231108]"
+                      >
+                        {c.iso} ({c.dialCode}) · {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="relative flex-1 min-w-0">
+                    <Phone className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      required
+                      value={localPhone}
+                      onChange={(e) =>
+                        setLocalPhone(e.target.value.replace(/[^0-9\s\-()]/g, ''))
+                      }
+                      placeholder={selectedCountry.sample}
+                      className="w-full pl-9 pr-3 py-3 text-sm font-mono-data text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] focus:outline-none focus:border-[#B85312]"
+                    />
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[11px] text-[#624B3B]">
+                  Country: <span className="text-[#231108] font-medium">{selectedCountry.name}</span>{' '}
+                  <span className="font-mono-data text-[#B85312]">({selectedCountry.dialCode})</span>
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#231108] mb-1.5">
+                  Gmail Address <span className="text-[#B85312]">*</span>
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={gmail}
+                    onChange={(e) => setGmail(e.target.value)}
+                    placeholder="yourname@gmail.com"
+                    className="w-full pl-9 pr-3 py-3 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] focus:outline-none focus:border-[#B85312]"
+                  />
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#991B1B] flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{authError}</span>
+                  <span>{errorMsg}</span>
                 </div>
               )}
 
               <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void signInWithGoogle()}
-                className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+                type="submit"
+                disabled={sending}
+                className="w-full py-3.5 px-5 min-h-[48px] bg-[#B85312] text-white text-sm font-semibold rounded-[4px] hover:bg-[#A0460E] active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                <span>{authBusy ? 'Signing in...' : 'Continue with Google / Gmail'}</span>
+                <Mail className="w-4 h-4" />
+                <span>{sending ? 'Sending Code...' : 'Send Verification Code to Gmail'}</span>
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyCode} className="space-y-4">
+              {infoMsg && (
+                <div className="p-3 bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg text-xs text-[#065F46] flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#1F7A3E] shrink-0 mt-0.5" />
+                  <span>{infoMsg}</span>
+                </div>
+              )}
+
+              <div className="text-xs text-[#624B3B] space-y-0.5">
+                <p>
+                  Contact:{' '}
+                  <span className="font-mono-data text-[#231108] font-medium">
+                    {sentContactNumber || buildInternationalPhone(selectedCountry.dialCode, localPhone)}
+                  </span>
+                </p>
+                <p>
+                  Gmail: <span className="text-[#231108] font-medium">{sentToEmail}</span>
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#231108] mb-1.5">
+                  6-Digit Gmail Verification Code <span className="text-[#B85312]">*</span>
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={codeInput}
+                    onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit code"
+                    className="w-full pl-9 pr-3 py-3 text-base font-mono-data tracking-[0.28em] text-[#231108] placeholder:tracking-normal placeholder:text-sm placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-[4px] focus:outline-none focus:border-[#B85312]"
+                  />
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs font-medium text-[#991B1B] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={verifying}
+                className="w-full py-3.5 px-5 min-h-[48px] bg-[#1F7A3E] text-white text-sm font-semibold rounded-[4px] hover:bg-[#196432] active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <span>{verifying ? 'Checking Code...' : 'Verify Code & Continue'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-            </div>
-          ) : (
-            <div className="space-y-5 pt-2 border-t border-white/10">
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#0B1020] border border-white/10 rounded-xl">
-                <div className="min-w-0">
-                  <p className="text-[11px] uppercase tracking-[0.1em] text-[#B8B5AE]">
-                    Signed In As
-                  </p>
-                  <p className="text-xs font-medium text-[#F5F3EE] truncate">
-                    {firebaseUser.email}
-                  </p>
-                </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={sending || cooldownSec > 0}
+                  onClick={() => void handleSendCode()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B85312] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>
+                    {cooldownSec > 0 ? `Resend in ${cooldownSec}s` : 'Resend Code'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setStep('details');
                     setErrorMsg(null);
                     setInfoMsg(null);
-                    void logout();
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-[#B8B5AE] hover:text-[#86EFAC] border border-white/10 rounded-lg shrink-0 cursor-pointer"
+                  className="text-xs text-[#624B3B] hover:text-[#231108] cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Switch</span>
+                  Change Details
                 </button>
               </div>
-
-              {emailConfigReady === false && (
-                <div className="p-3.5 bg-[#14532D]/30 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0] space-y-1">
-                  <p className="font-semibold text-[#F5F3EE]">
-                    Email Delivery Setup Issue
-                  </p>
-                  <p className="leading-relaxed">
-                    {emailConfigIssue || (
-                      <>
-                        Add <span className="font-mono-data">SMTP_USER</span> and{' '}
-                        <span className="font-mono-data">SMTP_PASS</span> (Gmail App Password) or{' '}
-                        <span className="font-mono-data">RESEND_API_KEY</span> in AI Studio Secrets so codes can be emailed to users&apos; Gmail inboxes.
-                      </>
-                    )}
-                  </p>
-                </div>
-              )}
-
-              {step === 'details' ? (
-                <form onSubmit={handleSendCode} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-medium text-[#F5F3EE] mb-1.5">
-                      Contact Number <span className="text-[#86EFAC]">*</span>
-                    </label>
-                    <div className="flex items-stretch gap-2">
-                      <select
-                        aria-label="International country calling code"
-                        value={countryIso}
-                        onChange={(e) => setCountryIso(e.target.value)}
-                        className="w-[144px] sm:w-[158px] shrink-0 px-2.5 py-3 text-xs sm:text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7] cursor-pointer truncate"
-                      >
-                        {COUNTRY_CALLING_CODES.map((c) => (
-                          <option
-                            key={c.iso}
-                            value={c.iso}
-                            className="bg-[#121933] text-[#F5F3EE]"
-                          >
-                            {c.iso} ({c.dialCode}) · {c.name}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="relative flex-1 min-w-0">
-                        <Phone className="w-4 h-4 text-[#B8B5AE] absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="tel"
-                          required
-                          value={localPhone}
-                          onChange={(e) =>
-                            setLocalPhone(e.target.value.replace(/[^0-9\s\-()]/g, ''))
-                          }
-                          placeholder={selectedCountry.sample}
-                          className="w-full pl-9 pr-3 py-3 text-sm font-mono-data text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
-                        />
-                      </div>
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-[#B8B5AE]">
-                      Country: <span className="text-[#F5F3EE]">{selectedCountry.name}</span>{' '}
-                      <span className="font-mono-data text-[#86EFAC]">({selectedCountry.dialCode})</span>
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#F5F3EE] mb-1.5">
-                      Gmail Address <span className="text-[#86EFAC]">*</span>
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-[#B8B5AE] absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="email"
-                        required
-                        value={gmail}
-                        onChange={(e) => setGmail(e.target.value)}
-                        placeholder="yourname@gmail.com"
-                        className="w-full pl-9 pr-3 py-3 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
-                      />
-                    </div>
-                  </div>
-
-                  {errorMsg && (
-                    <div className="p-3 bg-[#14532D]/40 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0] flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{errorMsg}</span>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={sending}
-                    className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <Mail className="w-4 h-4" />
-                    <span>{sending ? 'Sending Code...' : 'Send Verification Code to Gmail'}</span>
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyCode} className="space-y-4">
-                  {infoMsg && (
-                    <div className="p-3 bg-[#0B1020] border border-[#6EE7B7]/40 rounded-xl text-xs text-[#D8D4CC] flex items-start gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#86EFAC] shrink-0 mt-0.5" />
-                      <span>{infoMsg}</span>
-                    </div>
-                  )}
-
-                  <div className="text-xs text-[#B8B5AE] space-y-0.5">
-                    <p>
-                      Contact:{' '}
-                      <span className="font-mono-data text-[#F5F3EE]">
-                        {sentContactNumber || buildInternationalPhone(selectedCountry.dialCode, localPhone)}
-                      </span>
-                    </p>
-                    <p>
-                      Gmail: <span className="text-[#F5F3EE]">{sentToEmail}</span>
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#F5F3EE] mb-1.5">
-                      6-Digit Gmail Verification Code <span className="text-[#86EFAC]">*</span>
-                    </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-[#B8B5AE] absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        required
-                        autoFocus
-                        value={codeInput}
-                        onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="Enter 6-digit code"
-                        className="w-full pl-9 pr-3 py-3 text-base font-mono-data tracking-[0.28em] text-[#F5F3EE] placeholder:tracking-normal placeholder:text-sm placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
-                      />
-                    </div>
-                  </div>
-
-                  {errorMsg && (
-                    <div className="p-3 bg-[#14532D]/45 border border-[#6EE7B7]/50 rounded-xl text-xs font-medium text-[#BBF7D0] flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{errorMsg}</span>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={verifying}
-                    className="w-full py-3.5 px-5 min-h-[48px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <span>{verifying ? 'Checking Code...' : 'Verify Code & Enter App'}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={sending || cooldownSec > 0}
-                      onClick={() => void handleSendCode()}
-                      className="inline-flex items-center gap-1.5 text-xs text-[#86EFAC] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>
-                        {cooldownSec > 0 ? `Resend in ${cooldownSec}s` : 'Resend Code'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStep('details');
-                        setErrorMsg(null);
-                        setInfoMsg(null);
-                      }}
-                      className="text-xs text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
-                    >
-                      Change Details
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
+            </form>
           )}
         </div>
+      )}
+
+      {onCancel && (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="w-full py-2 text-xs font-medium text-[#624B3B] hover:text-[#231108] cursor-pointer"
+        >
+          Keep browsing without verifying
+        </button>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return cardContent;
+  }
+
+  return (
+    <div className="min-h-[calc(100vh-4rem)] leather-hero flex flex-col justify-center px-4 py-12">
+      <div className="max-w-md w-full mx-auto space-y-6">
+        <div className="text-center space-y-1.5">
+          <p className="text-3xl font-extrabold tracking-tight text-white">Zelora</p>
+          <p className="text-xs text-[#F0DFC8]">Account Verification Required</p>
+        </div>
+        {cardContent}
       </div>
     </div>
   );

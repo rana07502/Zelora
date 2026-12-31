@@ -1011,7 +1011,7 @@
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user account profiles with PII isolated to owner and admin."
+      "description": "Private user account profiles keyed by lowercase Gmail address (with UID fallback) with PII isolated to owner and admin."
     },
     "/users/{userId}/paymentMethods/{cardId}": {
       "schema": { "$ref": "#/entities/PaymentMethod" },

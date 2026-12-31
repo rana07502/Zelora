@@ -1146,17 +1146,17 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
   if (!firebaseUser) {
     return (
       <section className="max-w-3xl mx-auto px-5 sm:px-6 py-16">
-        <div className="bg-[#121933] border border-white/10 rounded-3xl p-8 md:p-10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]">
-          <Store className="w-7 h-7 text-[#86EFAC]" />
-          <h1 className="mt-4 text-3xl font-semibold text-[#F5F3EE]">Active Listings & Storefront</h1>
-          <p className="mt-2 text-sm text-[#B8B5AE] leading-relaxed">
+        <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-8 md:p-10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]">
+          <Store className="w-7 h-7 text-[#B85312]" />
+          <h1 className="mt-4 text-3xl font-semibold text-[#231108]">Active Listings & Storefront</h1>
+          <p className="mt-2 text-sm text-[#624B3B] leading-relaxed">
             Product listing and inventory management are restricted to the store administrator. Signed-in shoppers can browse the catalog, save international cards, and purchase items.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => void signInWithGoogle()}
-              className="px-6 py-3 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+              className="px-6 py-3 min-h-[44px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
             >
               Sign in as Store Owner
             </button>
@@ -1164,7 +1164,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
               <button
                 type="button"
                 onClick={onBackToShop}
-                className="px-5 py-3 min-h-[44px] border border-white/15 bg-[#0B1020] text-[#F5F3EE] text-sm font-medium rounded-xl hover:border-[#6EE7B7] transition-colors cursor-pointer"
+                className="px-5 py-3 min-h-[44px] border border-[#D4C5B2] bg-[#F5EFE6] text-[#231108] text-sm font-medium rounded-xl hover:border-[#B85312] transition-colors cursor-pointer"
               >
                 Browse Shop
               </button>
@@ -1178,19 +1178,19 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
   if (!isAdmin) {
     return (
       <section className="max-w-3xl mx-auto px-5 sm:px-6 py-16">
-        <div className="bg-[#121933] border border-white/10 rounded-3xl p-8 md:p-10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]">
-          <Store className="w-7 h-7 text-[#86EFAC]" />
-          <h1 className="mt-4 text-3xl font-semibold text-[#F5F3EE]">
+        <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-8 md:p-10 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]">
+          <Store className="w-7 h-7 text-[#B85312]" />
+          <h1 className="mt-4 text-3xl font-semibold text-[#231108]">
             Customer Account — Purchasing Only
           </h1>
-          <p className="mt-2 text-sm text-[#B8B5AE] leading-relaxed">
+          <p className="mt-2 text-sm text-[#624B3B] leading-relaxed">
             Signed in as {firebaseUser.email}. Shopper accounts can browse the global catalog, purchase items in 10 currencies, track orders, and write reviews. Publishing or editing product listings is restricted to the store owner.
           </p>
           {onBackToShop && (
             <button
               type="button"
               onClick={onBackToShop}
-              className="mt-6 px-6 py-3 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] transition-all cursor-pointer"
+              className="mt-6 px-6 py-3 min-h-[44px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] transition-all cursor-pointer"
             >
               Back to Global Catalog
             </button>
@@ -1204,23 +1204,23 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
 
   return (
     <section className="max-w-6xl mx-auto px-5 sm:px-6 py-12 space-y-10">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-white/10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#DFD3C3]">
         <div>
-          <p className="text-xs tracking-[0.14em] uppercase text-[#86EFAC]">
+          <p className="text-xs tracking-[0.14em] uppercase text-[#B85312]">
             Store Owner · Global Fulfillment Portal
           </p>
-          <h1 className="mt-2 text-3xl md:text-4xl font-semibold text-[#F5F3EE]">
+          <h1 className="mt-2 text-3xl md:text-4xl font-semibold text-[#231108]">
             {vendorProfile ? vendorProfile.storeName : 'Active Listings'}
           </h1>
-          <p className="mt-1 text-sm text-[#B8B5AE]">
+          <p className="mt-1 text-sm text-[#624B3B]">
             Signed in as {firebaseUser.email} · Store Administrator
           </p>
         </div>
       </div>
 
       {hubMessage && (
-        <div className="p-4 bg-[#121933] border border-[#6EE7B7]/40 rounded-2xl text-sm text-[#F5F3EE] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#86EFAC] shrink-0" />
+        <div className="p-4 bg-[#FFFDF9] border border-[#B85312]/45 rounded-2xl text-sm text-[#231108] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[#B85312] shrink-0" />
           <span>{hubMessage}</span>
         </div>
       )}
@@ -1230,42 +1230,42 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
             {/* List New Product */}
             <form
               onSubmit={handleCreateProduct}
-              className="lg:col-span-5 bg-[#121933] border border-white/10 rounded-3xl p-6 space-y-4 h-fit shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]"
+              className="lg:col-span-5 bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-6 space-y-4 h-fit shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)]"
             >
               <div className="flex items-center gap-2">
-                <PackagePlus className="w-5 h-5 text-[#86EFAC]" />
-                <h2 className="text-lg font-semibold text-[#F5F3EE]">List New Global Item</h2>
+                <PackagePlus className="w-5 h-5 text-[#B85312]" />
+                <h2 className="text-lg font-semibold text-[#231108]">List New Global Item</h2>
               </div>
 
               <div>
-                <label className="block text-xs text-[#B8B5AE] mb-1">Product Title</label>
+                <label className="block text-xs text-[#624B3B] mb-1">Product Title</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Brass Precision Caliper"
-                  className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                  className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Category</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Category</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as ProductCategory)}
-                    className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   >
                     {CATEGORIES.map((c) => (
-                      <option key={c} value={c} className="bg-[#121933] text-[#F5F3EE]">
+                      <option key={c} value={c} className="bg-[#FFFDF9] text-[#231108]">
                         {c}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">
+                  <label className="block text-xs text-[#624B3B] mb-1">
                     Base Price (USD)
                   </label>
                   <input
@@ -1275,13 +1275,13 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                     required
                     value={priceUsd}
                     onChange={(e) => setPriceUsd(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   />
                 </div>
               </div>
 
               {currency !== 'USD' && Number.isFinite(parseFloat(priceUsd)) && (
-                <p className="text-xs text-[#86EFAC]">
+                <p className="text-xs text-[#B85312]">
                   Shoppers in {currency} will see{' '}
                   {formatMoneyFromUsdCents(Math.round(parseFloat(priceUsd) * 100), currency)}
                 </p>
@@ -1289,77 +1289,77 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Origin Country</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Origin Country</label>
                   <select
                     value={prodOriginCountry}
                     onChange={(e) => setProdOriginCountry(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   >
                     {GLOBAL_DESTINATIONS.map((d) => (
-                      <option key={d.name} value={d.name} className="bg-[#121933] text-[#F5F3EE]">
+                      <option key={d.name} value={d.name} className="bg-[#FFFDF9] text-[#231108]">
                         {d.name}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Origin City</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Origin City</label>
                   <input
                     type="text"
                     value={prodOriginCity}
                     onChange={(e) => setProdOriginCity(e.target.value)}
                     placeholder={vendorProfile?.originCity || 'London'}
-                    className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Weight (kg)</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Weight (kg)</label>
                   <input
                     type="number"
                     step="0.1"
                     min="0.1"
                     value={weightKg}
                     onChange={(e) => setWeightKg(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Initial Stock</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Initial Stock</label>
                   <input
                     type="number"
                     min="0"
                     value={stock}
                     onChange={(e) => setStock(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-[#B8B5AE] mb-1">Visual Plate</label>
+                  <label className="block text-xs text-[#624B3B] mb-1">Visual Plate</label>
                   <select
                     value={visualVariant}
                     onChange={(e) => setVisualVariant(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                    className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                   >
-                    <option value="atelier-object" className="bg-[#121933]">Atelier</option>
-                    <option value="speaker" className="bg-[#121933]">Audio</option>
-                    <option value="pen" className="bg-[#121933]">Instrument</option>
-                    <option value="textile" className="bg-[#121933]">Textile</option>
+                    <option value="atelier-object" className="bg-[#FFFDF9]">Atelier</option>
+                    <option value="speaker" className="bg-[#FFFDF9]">Audio</option>
+                    <option value="pen" className="bg-[#FFFDF9]">Instrument</option>
+                    <option value="textile" className="bg-[#FFFDF9]">Textile</option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs text-[#B8B5AE]">
+                  <label className="block text-xs text-[#624B3B]">
                     Product Photos ({stagedPhotos.length}/{MAX_PRODUCT_PHOTOS})
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowUrlFallback((prev) => !prev)}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#86EFAC] hover:text-[#F5F3EE] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] text-[#B85312] hover:text-[#231108] transition-colors cursor-pointer"
                   >
                     <Link2 className="w-3 h-3" />
                     <span>{showUrlFallback ? 'Hide URL input' : 'Or paste image URL'}</span>
@@ -1404,31 +1404,31 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                   }}
                   className={`p-4 rounded-2xl border border-dashed transition-colors cursor-pointer text-center ${
                     isDraggingPhotos
-                      ? 'border-[#6EE7B7] bg-[#6EE7B7]/10'
-                      : 'border-white/20 bg-[#0B1020] hover:border-[#6EE7B7]/60'
+                      ? 'border-[#B85312] bg-[#B85312]/10'
+                      : 'border-[#D4C5B2] bg-[#F5EFE6] hover:border-[#B85312]/70'
                   }`}
                 >
                   <div className="flex flex-col items-center gap-1.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#121933] border border-white/10 flex items-center justify-center text-[#86EFAC]">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFFDF9] border border-[#DFD3C3] flex items-center justify-center text-[#B85312]">
                       {processingPhotos ? (
                         <Upload className="w-4 h-4 animate-pulse" />
                       ) : (
                         <ImagePlus className="w-4 h-4" />
                       )}
                     </div>
-                    <p className="text-xs font-medium text-[#F5F3EE]">
+                    <p className="text-xs font-medium text-[#231108]">
                       {processingPhotos
                         ? 'Optimizing selected photos...'
                         : 'Click to upload or drag & drop product photos'}
                     </p>
-                    <p className="text-[11px] text-[#8E8B84]">
+                    <p className="text-[11px] text-[#7A6252]">
                       JPG, PNG, or WebP · Up to {MAX_PRODUCT_PHOTOS} angles · First photo is cover
                     </p>
                   </div>
                 </div>
 
                 {photoError && (
-                  <p className="mt-2 text-xs text-[#86EFAC]">{photoError}</p>
+                  <p className="mt-2 text-xs text-[#B85312]">{photoError}</p>
                 )}
 
                 {stagedPhotos.length > 0 && (
@@ -1436,8 +1436,8 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                     {stagedPhotos.map((photo, idx) => (
                       <div
                         key={photo.id}
-                        className={`relative aspect-square rounded-xl overflow-hidden bg-[#0B1020] border ${
-                          idx === 0 ? 'border-[#6EE7B7]' : 'border-white/15'
+                        className={`relative aspect-square rounded-xl overflow-hidden bg-[#F5EFE6] border ${
+                          idx === 0 ? 'border-[#B85312]' : 'border-[#D4C5B2]'
                         }`}
                       >
                         <img
@@ -1451,14 +1451,14 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                             e.stopPropagation();
                             handleRemoveStagedPhoto(photo.id);
                           }}
-                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#0B1020]/85 text-[#F5F3EE] hover:text-[#86EFAC] flex items-center justify-center cursor-pointer"
+                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#F5EFE6]/90 text-[#231108] hover:text-[#A0460E] flex items-center justify-center cursor-pointer"
                           aria-label={`Remove ${photo.name}`}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                         {idx === 0 ? (
-                          <div className="absolute inset-x-0 bottom-0 bg-[#0B1020]/85 px-2 py-1 text-[10px] font-semibold text-[#86EFAC] flex items-center gap-1">
-                            <Star className="w-3 h-3 fill-[#6EE7B7] text-[#6EE7B7]" />
+                          <div className="absolute inset-x-0 bottom-0 bg-[#F5EFE6]/90 px-2 py-1 text-[10px] font-semibold text-[#B85312] flex items-center gap-1">
+                            <Star className="w-3 h-3 fill-[#B85312] text-[#B85312]" />
                             <span>Cover</span>
                           </div>
                         ) : (
@@ -1468,7 +1468,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               e.stopPropagation();
                               handleSetCoverPhoto(photo.id);
                             }}
-                            className="absolute inset-x-0 bottom-0 bg-[#0B1020]/80 hover:bg-[#0B1020] px-2 py-1 text-[10px] font-medium text-[#F5F3EE] text-left transition-colors cursor-pointer"
+                            className="absolute inset-x-0 bottom-0 bg-[#F5EFE6]/90 hover:bg-[#F5EFE6] px-2 py-1 text-[10px] font-medium text-[#231108] text-left transition-colors cursor-pointer"
                           >
                             Set as cover
                           </button>
@@ -1485,38 +1485,38 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                       value={imageUrl}
                       onChange={(e) => setImageUrl(e.target.value)}
                       placeholder="https://example.com/product-photo.jpg"
-                      className="w-full px-3 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                      className="w-full px-3 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                     />
                   </div>
                 )}
               </div>
 
               {/* Variations Builder (Color, Size, Material, Edition + Individual Photos) */}
-              <div className="pt-2 border-t border-white/10 space-y-3">
+              <div className="pt-2 border-t border-[#DFD3C3] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-medium text-[#F5F3EE] flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-[#86EFAC]" />
+                    <p className="text-xs font-medium text-[#231108] flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#B85312]" />
                       <span>
                         Variations ({stagedVariations.length}/{MAX_PRODUCT_VARIATIONS})
                       </span>
                     </p>
-                    <p className="text-[11px] text-[#8E8B84]">
+                    <p className="text-[11px] text-[#7A6252]">
                       Add colors, sizes, or editions with a dedicated photo for each option.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleAddStagedVariation}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                    <Plus className="w-3.5 h-3.5 text-[#B85312]" />
                     <span>Add Variation</span>
                   </button>
                 </div>
 
                 {variationError && (
-                  <p className="text-xs text-[#BBF7D0]">{variationError}</p>
+                  <p className="text-xs text-[#196432]">{variationError}</p>
                 )}
 
                 {stagedVariations.length > 0 && (
@@ -1524,16 +1524,16 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                     {stagedVariations.map((variation, idx) => (
                       <div
                         key={variation.id}
-                        className="p-3 bg-[#0B1020] border border-white/15 rounded-2xl space-y-2.5"
+                        className="p-3 bg-[#F5EFE6] border border-[#D4C5B2] rounded-2xl space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-mono-data text-[#86EFAC]">
+                          <span className="text-[11px] font-mono-data text-[#B85312]">
                             Variation #{idx + 1}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleRemoveStagedVariation(variation.id)}
-                            className="p-1 text-[#B8B5AE] hover:text-[#86EFAC] cursor-pointer"
+                            className="p-1 text-[#624B3B] hover:text-[#A0460E] cursor-pointer"
                             aria-label={`Remove variation ${idx + 1}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1553,11 +1553,11 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                 })
                               }
                               placeholder="Option name (e.g. Matte Brass, Ocean Blue - L)"
-                              className="w-full px-3 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                              className="w-full px-3 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] text-[#B8B5AE] mb-1">
+                            <label className="block text-[10px] text-[#624B3B] mb-1">
                               Price (USD)
                             </label>
                             <input
@@ -1571,11 +1571,11 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   priceUsd: e.target.value,
                                 })
                               }
-                              className="w-full px-2.5 py-1.5 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                              className="w-full px-2.5 py-1.5 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] text-[#B8B5AE] mb-1">Stock</label>
+                            <label className="block text-[10px] text-[#624B3B] mb-1">Stock</label>
                             <input
                               type="number"
                               min="0"
@@ -1586,12 +1586,12 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   stock: e.target.value,
                                 })
                               }
-                              className="w-full px-2.5 py-1.5 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                              className="w-full px-2.5 py-1.5 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                             />
                           </div>
                           <div className="flex items-end">
-                            <label className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[32px] bg-[#121933] border border-white/15 hover:border-[#6EE7B7] rounded-lg text-[11px] font-medium text-[#F5F3EE] cursor-pointer whitespace-nowrap">
-                              <ImagePlus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                            <label className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[32px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] rounded-lg text-[11px] font-medium text-[#231108] cursor-pointer whitespace-nowrap">
+                              <ImagePlus className="w-3.5 h-3.5 text-[#B85312]" />
                               <span>{variation.photoPreviewUrl ? 'Change Photo' : 'Upload Photo'}</span>
                               <input
                                 type="file"
@@ -1612,10 +1612,10 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                             <img
                               src={variation.photoPreviewUrl}
                               alt={variation.label || `Variation ${idx + 1}`}
-                              className="w-14 h-12 rounded-lg object-cover border border-white/15 shrink-0"
+                              className="w-14 h-12 rounded-lg object-cover border border-[#D4C5B2] shrink-0"
                             />
                             <div className="flex-1 min-w-0">
-                              <p className="text-[11px] text-[#F5F3EE] truncate">
+                              <p className="text-[11px] text-[#231108] truncate">
                                 {variation.photoFile?.name || 'Variation photo ready'}
                               </p>
                               <button
@@ -1626,7 +1626,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                     photoPreviewUrl: '',
                                   })
                                 }
-                                className="text-[11px] text-[#86EFAC] hover:underline cursor-pointer"
+                                className="text-[11px] text-[#B85312] hover:underline cursor-pointer"
                               >
                                 Remove photo
                               </button>
@@ -1641,7 +1641,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   showUrlInput: !variation.showUrlInput,
                                 })
                               }
-                              className="text-[11px] text-[#8E8B84] hover:text-[#86EFAC] cursor-pointer"
+                              className="text-[11px] text-[#7A6252] hover:text-[#A0460E] cursor-pointer"
                             >
                               {variation.showUrlInput ? 'Hide photo URL' : 'Or paste photo URL'}
                             </button>
@@ -1658,7 +1658,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               })
                             }
                             placeholder="https://example.com/variation-photo.jpg"
-                            className="w-full px-2.5 py-1.5 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg"
+                            className="w-full px-2.5 py-1.5 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                           />
                         )}
                       </div>
@@ -1668,25 +1668,25 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
               </div>
 
               {/* Item Specifications Builder */}
-              <div className="pt-2 border-t border-white/10 space-y-3">
+              <div className="pt-2 border-t border-[#DFD3C3] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-medium text-[#F5F3EE] flex items-center gap-1.5">
-                      <ListChecks className="w-3.5 h-3.5 text-[#86EFAC]" />
+                    <p className="text-xs font-medium text-[#231108] flex items-center gap-1.5">
+                      <ListChecks className="w-3.5 h-3.5 text-[#B85312]" />
                       <span>
                         Item Specifications ({stagedSpecs.length}/{MAX_PRODUCT_SPECS})
                       </span>
                     </p>
-                    <p className="text-[11px] text-[#8E8B84]">
+                    <p className="text-[11px] text-[#7A6252]">
                       Optional technical details, materials, dimensions, or warranty.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleAddStagedSpec()}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                    <Plus className="w-3.5 h-3.5 text-[#B85312]" />
                     <span>Add Spec</span>
                   </button>
                 </div>
@@ -1703,7 +1703,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                         key={preset}
                         type="button"
                         onClick={() => handleAddStagedSpec(preset)}
-                        className="px-2.5 py-1 text-[11px] bg-[#0B1020] border border-white/12 hover:border-[#6EE7B7]/70 text-[#B8B5AE] hover:text-[#F5F3EE] rounded-lg transition-colors cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#B85312] text-[#624B3B] hover:text-[#231108] rounded-lg transition-colors cursor-pointer"
                       >
                         + {preset}
                       </button>
@@ -1712,7 +1712,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                 )}
 
                 {specError && (
-                  <p className="text-xs text-[#BBF7D0]">{specError}</p>
+                  <p className="text-xs text-[#196432]">{specError}</p>
                 )}
 
                 {stagedSpecs.length > 0 && (
@@ -1720,7 +1720,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                     {stagedSpecs.map((spec, idx) => (
                       <div
                         key={spec.id}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 bg-[#0B1020] border border-white/15 rounded-xl items-center"
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl items-center"
                       >
                         <input
                           type="text"
@@ -1730,7 +1730,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                             handleUpdateStagedSpec(spec.id, { label: e.target.value })
                           }
                           placeholder={`Spec #${idx + 1} (e.g. Material)`}
-                          className="sm:col-span-5 px-2.5 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg focus:outline-none focus:border-[#6EE7B7]"
+                          className="sm:col-span-5 px-2.5 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg focus:outline-none focus:border-[#B85312]"
                         />
                         <div className="sm:col-span-7 flex items-center gap-2">
                           <input
@@ -1741,12 +1741,12 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               handleUpdateStagedSpec(spec.id, { value: e.target.value })
                             }
                             placeholder="Value (e.g. Solid Brushed Brass)"
-                            className="flex-1 min-w-0 px-2.5 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg focus:outline-none focus:border-[#6EE7B7]"
+                            className="flex-1 min-w-0 px-2.5 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg focus:outline-none focus:border-[#B85312]"
                           />
                           <button
                             type="button"
                             onClick={() => handleRemoveStagedSpec(spec.id)}
-                            className="p-2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#B8B5AE] hover:text-[#86EFAC] cursor-pointer"
+                            className="p-2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#624B3B] hover:text-[#A0460E] cursor-pointer"
                             aria-label={`Remove specification ${idx + 1}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1760,8 +1760,8 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs text-[#B8B5AE]">Description</label>
-                  <span className="text-[11px] font-mono-data text-[#8E8B84]">
+                  <label className="block text-xs text-[#624B3B]">Description</label>
+                  <span className="text-[11px] font-mono-data text-[#7A6252]">
                     {description.trim().length}/1500 (min 10)
                   </span>
                 </div>
@@ -1773,22 +1773,22 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Materials, dimensions, electrical compatibility, craftsmanship..."
-                  className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                  className="w-full px-3 py-2.5 text-sm text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-[#B8B5AE] mb-1">Tags (comma-separated)</label>
+                <label className="block text-xs text-[#624B3B] mb-1">Tags (comma-separated)</label>
                 <input
                   type="text"
                   value={tagsText}
                   onChange={(e) => setTagsText(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                  className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
                 />
               </div>
 
               {publishError && (
-                <div className="p-3.5 bg-[#14532D]/30 border border-[#6EE7B7]/50 rounded-xl text-xs text-[#BBF7D0]">
+                <div className="p-3.5 bg-[#ECFDF5] border border-[#B85312]/60 rounded-xl text-xs text-[#196432]">
                   {publishError}
                 </div>
               )}
@@ -1796,7 +1796,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
               <button
                 type="submit"
                 disabled={listingBusy || processingPhotos}
-                className="w-full py-3 px-4 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer"
+                className="w-full py-3 px-4 min-h-[44px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer"
               >
                 {listingBusy ? uploadStatus || 'Publishing...' : 'Publish to Global Storefront'}
               </button>
@@ -1805,11 +1805,11 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
             {/* Right Column: Inventory + Fulfillment */}
             <div className="lg:col-span-7 space-y-8">
               <div className="space-y-4">
-                <h2 className="text-xl font-semibold text-[#F5F3EE]">
+                <h2 className="text-xl font-semibold text-[#231108]">
                   Your Listings ({myManagedProducts.length})
                 </h2>
                 {myManagedProducts.length === 0 ? (
-                  <div className="p-6 bg-[#121933] border border-white/10 rounded-2xl text-sm text-[#B8B5AE]">
+                  <div className="p-6 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl text-sm text-[#624B3B]">
                     No active listings owned by your studio yet. Add a product using the form on the left.
                   </div>
                 ) : (
@@ -1821,11 +1821,11 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                       return (
                         <div
                           key={item.id}
-                          className="bg-[#121933] border border-white/10 rounded-2xl p-4 space-y-4"
+                          className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl p-4 space-y-4"
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                             <div className="flex items-center gap-3 flex-1 min-w-0">
-                              <div className="w-16 h-14 bg-[#0B1020] border border-white/10 rounded-xl shrink-0 overflow-hidden">
+                              <div className="w-16 h-14 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl shrink-0 overflow-hidden">
                                 <ProductVisual
                                   imageUrl={item.imageUrl}
                                   visualVariant={item.visualVariant}
@@ -1834,18 +1834,18 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                 />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold text-[#F5F3EE] truncate">
+                                <p className="text-sm font-semibold text-[#231108] truncate">
                                   {item.title}
                                 </p>
-                                <p className="text-xs text-[#B8B5AE]">
+                                <p className="text-xs text-[#624B3B]">
                                   {item.category} · {item.originCity}, {item.originCountry} ·{' '}
-                                  <span className="font-mono-data text-[#F5F3EE]">
+                                  <span className="font-mono-data text-[#231108]">
                                     {formatMoneyFromUsdCents(item.priceUsdCents, currency)}
                                   </span>
                                   {(item.variationCount ?? 0) > 0 && (
                                     <>
                                       {' · '}
-                                      <span className="text-[#86EFAC]">
+                                      <span className="text-[#B85312]">
                                         {item.variationCount}{' '}
                                         {item.variationCount === 1 ? 'variation' : 'variations'}
                                       </span>
@@ -1854,7 +1854,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   {specCount > 0 && (
                                     <>
                                       {' · '}
-                                      <span className="text-[#B8B5AE]">
+                                      <span className="text-[#624B3B]">
                                         {specCount} {specCount === 1 ? 'spec' : 'specs'}
                                       </span>
                                     </>
@@ -1862,7 +1862,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   {item.status === 'archived' && (
                                     <>
                                       {' · '}
-                                      <span className="text-[#86EFAC]">Archived</span>
+                                      <span className="text-[#B85312]">Archived</span>
                                     </>
                                   )}
                                 </p>
@@ -1873,7 +1873,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               <button
                                 type="button"
                                 onClick={() => setEditingProduct(item)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#6EE7B7]/50 bg-[#6EE7B7]/10 text-[#86EFAC] rounded-lg hover:bg-[#6EE7B7]/20 transition-colors whitespace-nowrap cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border border-[#B85312]/60 bg-[#B85312]/10 text-[#B85312] rounded-lg hover:bg-[#B85312]/15 transition-colors whitespace-nowrap cursor-pointer"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                                 <span>Edit</span>
@@ -1883,8 +1883,8 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                 onClick={() => toggleManageVariations(item)}
                                 className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs border rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                                   isManagingVars
-                                    ? 'border-[#6EE7B7] bg-[#6EE7B7]/15 text-[#86EFAC]'
-                                    : 'border-white/15 bg-[#0B1020] text-[#F5F3EE] hover:border-[#6EE7B7]'
+                                    ? 'border-[#B85312] bg-[#B85312]/12 text-[#B85312]'
+                                    : 'border-[#D4C5B2] bg-[#F5EFE6] text-[#231108] hover:border-[#B85312]'
                                 }`}
                               >
                                 <Layers className="w-3.5 h-3.5" />
@@ -1900,8 +1900,8 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                 onClick={() => toggleManageSpecs(item)}
                                 className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs border rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                                   isManagingSpecs
-                                    ? 'border-[#6EE7B7] bg-[#6EE7B7]/15 text-[#86EFAC]'
-                                    : 'border-white/15 bg-[#0B1020] text-[#F5F3EE] hover:border-[#6EE7B7]'
+                                    ? 'border-[#B85312] bg-[#B85312]/12 text-[#B85312]'
+                                    : 'border-[#D4C5B2] bg-[#F5EFE6] text-[#231108] hover:border-[#B85312]'
                                 }`}
                               >
                                 <ListChecks className="w-3.5 h-3.5" />
@@ -1915,14 +1915,14 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               <button
                                 type="button"
                                 onClick={() => void handleUpdateStock(item.id, item.stock + 5)}
-                                className="px-3 py-1.5 text-xs border border-white/15 bg-[#0B1020] text-[#F5F3EE] rounded-lg hover:border-[#6EE7B7] tabular-nums cursor-pointer"
+                                className="px-3 py-1.5 text-xs border border-[#D4C5B2] bg-[#F5EFE6] text-[#231108] rounded-lg hover:border-[#B85312] tabular-nums cursor-pointer"
                               >
                                 Stock: {item.stock} (+5)
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteProduct(item.id)}
-                                className="p-1.5 text-[#B8B5AE] hover:text-[#86EFAC] cursor-pointer"
+                                className="p-1.5 text-[#624B3B] hover:text-[#A0460E] cursor-pointer"
                                 aria-label={`Delete ${item.title}`}
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -1931,18 +1931,18 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                           </div>
 
                           {isManagingVars && (
-                            <div className="pt-4 border-t border-white/10 space-y-4">
+                            <div className="pt-4 border-t border-[#DFD3C3] space-y-4">
                               <div className="flex items-center justify-between">
-                                <p className="text-xs font-semibold text-[#F5F3EE]">
+                                <p className="text-xs font-semibold text-[#231108]">
                                   Variations for {item.title} ({existingVariations.length}/
                                   {MAX_PRODUCT_VARIATIONS})
                                 </p>
                               </div>
 
                               {loadingVariations ? (
-                                <p className="text-xs text-[#B8B5AE]">Loading variations...</p>
+                                <p className="text-xs text-[#624B3B]">Loading variations...</p>
                               ) : existingVariations.length === 0 ? (
-                                <p className="text-xs text-[#B8B5AE]">
+                                <p className="text-xs text-[#624B3B]">
                                   No variations added yet. Add an option below with its own price, stock, and photo.
                                 </p>
                               ) : (
@@ -1953,16 +1953,16 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                       return (
                                         <div
                                           key={v.id}
-                                          className="sm:col-span-2 p-3 bg-[#0B1020] border border-[#6EE7B7]/50 rounded-xl space-y-2.5"
+                                          className="sm:col-span-2 p-3 bg-[#F5EFE6] border border-[#B85312]/60 rounded-xl space-y-2.5"
                                         >
                                           <div className="flex items-center justify-between gap-2">
-                                            <span className="text-xs font-medium text-[#86EFAC]">
+                                            <span className="text-xs font-medium text-[#B85312]">
                                               Editing Variation
                                             </span>
                                             <button
                                               type="button"
                                               onClick={() => setEditingVarId(null)}
-                                              className="text-xs text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                                              className="text-xs text-[#624B3B] hover:text-[#231108] cursor-pointer"
                                             >
                                               Cancel
                                             </button>
@@ -1974,7 +1974,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                               value={editVarLabel}
                                               onChange={(e) => setEditVarLabel(e.target.value)}
                                               placeholder="Option name"
-                                              className="px-2.5 py-2 text-xs text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                                              className="px-2.5 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                                             />
                                             <input
                                               type="number"
@@ -1983,7 +1983,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                               value={editVarPriceUsd}
                                               onChange={(e) => setEditVarPriceUsd(e.target.value)}
                                               placeholder="USD Price"
-                                              className="px-2.5 py-2 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                                              className="px-2.5 py-2 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                                             />
                                             <input
                                               type="number"
@@ -1991,13 +1991,13 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                               value={editVarStock}
                                               onChange={(e) => setEditVarStock(e.target.value)}
                                               placeholder="Stock"
-                                              className="px-2.5 py-2 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                                              className="px-2.5 py-2 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                                             />
                                           </div>
                                           <div className="flex flex-wrap items-center justify-between gap-2.5">
                                             <div className="flex items-center gap-2">
-                                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-[#121933] border border-white/15 hover:border-[#6EE7B7] rounded-lg text-xs text-[#F5F3EE] cursor-pointer">
-                                                <ImagePlus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] rounded-lg text-xs text-[#231108] cursor-pointer">
+                                                <ImagePlus className="w-3.5 h-3.5 text-[#B85312]" />
                                                 <span>
                                                   {editVarPhotoPreview ? 'Change Photo' : 'Upload Photo'}
                                                 </span>
@@ -2016,7 +2016,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                                 <img
                                                   src={editVarPhotoPreview}
                                                   alt={editVarLabel}
-                                                  className="w-9 h-9 rounded-lg object-cover border border-white/15"
+                                                  className="w-9 h-9 rounded-lg object-cover border border-[#D4C5B2]"
                                                 />
                                               )}
                                             </div>
@@ -2024,7 +2024,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                               type="button"
                                               disabled={savingEditVar}
                                               onClick={() => void handleSaveEditedVariation(item, v)}
-                                              className="px-4 py-1.5 min-h-[34px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-lg hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+                                              className="px-4 py-1.5 min-h-[34px] bg-[#B85312] text-white text-xs font-semibold rounded-lg hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
                                             >
                                               {savingEditVar ? 'Saving...' : 'Save Variation'}
                                             </button>
@@ -2036,9 +2036,9 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                     return (
                                       <div
                                         key={v.id}
-                                        className="p-2.5 bg-[#0B1020] border border-white/10 rounded-xl flex items-center gap-3"
+                                        className="p-2.5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl flex items-center gap-3"
                                       >
-                                        <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#121933] border border-white/10 shrink-0">
+                                        <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#FFFDF9] border border-[#DFD3C3] shrink-0">
                                           <ProductVisual
                                             imageUrl={v.imageUrl || item.imageUrl}
                                             visualVariant={item.visualVariant}
@@ -2047,10 +2047,10 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                           />
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                          <p className="text-xs font-semibold text-[#F5F3EE] truncate">
+                                          <p className="text-xs font-semibold text-[#231108] truncate">
                                             {v.label}
                                           </p>
-                                          <p className="text-[11px] font-mono-data text-[#B8B5AE]">
+                                          <p className="text-[11px] font-mono-data text-[#624B3B]">
                                             {formatMoneyFromUsdCents(v.priceUsdCents, currency)} ·{' '}
                                             {v.stock} left
                                           </p>
@@ -2058,7 +2058,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                         <button
                                           type="button"
                                           onClick={() => handleStartEditVariation(v)}
-                                          className="p-1.5 text-[#B8B5AE] hover:text-[#F5F3EE] cursor-pointer"
+                                          className="p-1.5 text-[#624B3B] hover:text-[#231108] cursor-pointer"
                                           aria-label={`Edit variation ${v.label}`}
                                         >
                                           <Pencil className="w-3.5 h-3.5" />
@@ -2066,7 +2066,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                         <button
                                           type="button"
                                           onClick={() => void handleDeleteExistingVariation(item, v.id)}
-                                          className="p-1.5 text-[#B8B5AE] hover:text-[#86EFAC] cursor-pointer"
+                                          className="p-1.5 text-[#624B3B] hover:text-[#A0460E] cursor-pointer"
                                           aria-label={`Delete variation ${v.label}`}
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -2077,8 +2077,8 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                 </div>
                               )}
 
-                              <div className="p-3 bg-[#0B1020] border border-white/10 rounded-xl space-y-3">
-                                <p className="text-xs font-medium text-[#86EFAC]">
+                              <div className="p-3 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl space-y-3">
+                                <p className="text-xs font-medium text-[#B85312]">
                                   Add Variation Option + Photo
                                 </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -2088,7 +2088,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                     value={newVarLabel}
                                     onChange={(e) => setNewVarLabel(e.target.value)}
                                     placeholder="Option name (e.g. Emerald)"
-                                    className="px-3 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg"
+                                    className="px-3 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                                   />
                                   <input
                                     type="number"
@@ -2097,7 +2097,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                     value={newVarPriceUsd}
                                     onChange={(e) => setNewVarPriceUsd(e.target.value)}
                                     placeholder="USD Price"
-                                    className="px-3 py-2 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                                    className="px-3 py-2 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                                   />
                                   <input
                                     type="number"
@@ -2105,14 +2105,14 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                     value={newVarStock}
                                     onChange={(e) => setNewVarStock(e.target.value)}
                                     placeholder="Stock"
-                                    className="px-3 py-2 text-xs font-mono-data text-[#F5F3EE] bg-[#121933] border border-white/15 rounded-lg"
+                                    className="px-3 py-2 text-xs font-mono-data text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                                   />
                                 </div>
 
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <div className="flex items-center gap-2.5">
-                                    <label className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] bg-[#121933] border border-white/15 hover:border-[#6EE7B7] rounded-lg text-xs text-[#F5F3EE] cursor-pointer">
-                                      <ImagePlus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                    <label className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] rounded-lg text-xs text-[#231108] cursor-pointer">
+                                      <ImagePlus className="w-3.5 h-3.5 text-[#B85312]" />
                                       <span>
                                         {newVarPhotoPreview ? 'Change Photo' : 'Upload Photo'}
                                       </span>
@@ -2131,7 +2131,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                       <img
                                         src={newVarPhotoPreview}
                                         alt="New variation preview"
-                                        className="w-10 h-10 rounded-lg object-cover border border-white/15"
+                                        className="w-10 h-10 rounded-lg object-cover border border-[#D4C5B2]"
                                       />
                                     )}
                                   </div>
@@ -2140,31 +2140,31 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                     type="button"
                                     disabled={savingNewVariation}
                                     onClick={() => void handleAddVariationToProduct(item)}
-                                    className="px-4 py-2 min-h-[36px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-lg hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+                                    className="px-4 py-2 min-h-[36px] bg-[#B85312] text-white text-xs font-semibold rounded-lg hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
                                   >
                                     {savingNewVariation ? 'Saving...' : 'Save Variation'}
                                   </button>
                                 </div>
 
                                 {existingVariationError && (
-                                  <p className="text-xs text-[#BBF7D0]">{existingVariationError}</p>
+                                  <p className="text-xs text-[#196432]">{existingVariationError}</p>
                                 )}
                               </div>
                             </div>
                           )}
 
                           {isManagingSpecs && (
-                            <div className="pt-4 border-t border-white/10 space-y-3">
+                            <div className="pt-4 border-t border-[#DFD3C3] space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-xs font-semibold text-[#F5F3EE]">
+                                <p className="text-xs font-semibold text-[#231108]">
                                   Specifications for {item.title} ({draftSpecs.length}/{MAX_PRODUCT_SPECS})
                                 </p>
                                 <button
                                   type="button"
                                   onClick={() => handleAddDraftSpec()}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-lg whitespace-nowrap cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-lg whitespace-nowrap cursor-pointer"
                                 >
-                                  <Plus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                                  <Plus className="w-3.5 h-3.5 text-[#B85312]" />
                                   <span>Add Spec</span>
                                 </button>
                               </div>
@@ -2181,7 +2181,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                       key={preset}
                                       type="button"
                                       onClick={() => handleAddDraftSpec(preset)}
-                                      className="px-2.5 py-1 text-[11px] bg-[#0B1020] border border-white/12 hover:border-[#6EE7B7]/70 text-[#B8B5AE] hover:text-[#F5F3EE] rounded-lg transition-colors cursor-pointer"
+                                      className="px-2.5 py-1 text-[11px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#B85312] text-[#624B3B] hover:text-[#231108] rounded-lg transition-colors cursor-pointer"
                                     >
                                       + {preset}
                                     </button>
@@ -2190,7 +2190,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               )}
 
                               {draftSpecs.length === 0 ? (
-                                <p className="text-xs text-[#B8B5AE]">
+                                <p className="text-xs text-[#624B3B]">
                                   No item specifications yet. Click &ldquo;Add Spec&rdquo; or choose a preset above.
                                 </p>
                               ) : (
@@ -2198,7 +2198,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   {draftSpecs.map((spec, idx) => (
                                     <div
                                       key={spec.id}
-                                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 bg-[#0B1020] border border-white/10 rounded-xl items-center"
+                                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl items-center"
                                     >
                                       <input
                                         type="text"
@@ -2208,7 +2208,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                           handleUpdateDraftSpec(spec.id, { label: e.target.value })
                                         }
                                         placeholder={`Spec #${idx + 1} (e.g. Dimensions)`}
-                                        className="sm:col-span-5 px-2.5 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg focus:outline-none focus:border-[#6EE7B7]"
+                                        className="sm:col-span-5 px-2.5 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg focus:outline-none focus:border-[#B85312]"
                                       />
                                       <div className="sm:col-span-7 flex items-center gap-2">
                                         <input
@@ -2219,12 +2219,12 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                             handleUpdateDraftSpec(spec.id, { value: e.target.value })
                                           }
                                           placeholder="Value (e.g. 340 × 180 mm)"
-                                          className="flex-1 min-w-0 px-2.5 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg focus:outline-none focus:border-[#6EE7B7]"
+                                          className="flex-1 min-w-0 px-2.5 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg focus:outline-none focus:border-[#B85312]"
                                         />
                                         <button
                                           type="button"
                                           onClick={() => handleRemoveDraftSpec(spec.id)}
-                                          className="p-2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#B8B5AE] hover:text-[#86EFAC] cursor-pointer"
+                                          className="p-2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#624B3B] hover:text-[#A0460E] cursor-pointer"
                                           aria-label={`Remove spec ${idx + 1}`}
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -2236,7 +2236,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               )}
 
                               {existingSpecError && (
-                                <p className="text-xs text-[#BBF7D0]">{existingSpecError}</p>
+                                <p className="text-xs text-[#196432]">{existingSpecError}</p>
                               )}
 
                               <div className="flex justify-end">
@@ -2244,7 +2244,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                   type="button"
                                   disabled={savingSpecs}
                                   onClick={() => void handleSaveExistingSpecs(item)}
-                                  className="px-4 py-2 min-h-[36px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-lg hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+                                  className="px-4 py-2 min-h-[36px] bg-[#B85312] text-white text-xs font-semibold rounded-lg hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
                                 >
                                   {savingSpecs ? 'Saving...' : 'Save Specifications'}
                                 </button>
@@ -2259,13 +2259,13 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
               </div>
 
               <div className="space-y-4">
-                <h2 className="text-xl font-semibold text-[#F5F3EE]">
+                <h2 className="text-xl font-semibold text-[#231108]">
                   International Fulfillment Queue
                 </h2>
                 {loadingOrders ? (
-                  <p className="text-sm text-[#B8B5AE]">Loading incoming orders...</p>
+                  <p className="text-sm text-[#624B3B]">Loading incoming orders...</p>
                 ) : vendorOrders.length === 0 ? (
-                  <div className="p-6 bg-[#121933] border border-white/10 rounded-2xl text-sm text-[#B8B5AE]">
+                  <div className="p-6 bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl text-sm text-[#624B3B]">
                     No incoming orders require fulfillment yet.
                   </div>
                 ) : (
@@ -2275,17 +2275,17 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                       return (
                         <div
                           key={order.id}
-                          className="bg-[#121933] border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                          className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                         >
                           <div>
                             <div className="flex items-center gap-2 text-xs">
-                              <span className="font-mono-data font-semibold text-[#F5F3EE]">
+                              <span className="font-mono-data font-semibold text-[#231108]">
                                 {order.trackingNumber}
                               </span>
-                              <span className="text-[#8E8B84]">·</span>
-                              <span className="text-[#86EFAC] font-medium">{order.status}</span>
+                              <span className="text-[#7A6252]">·</span>
+                              <span className="text-[#B85312] font-medium">{order.status}</span>
                             </div>
-                            <p className="mt-1 text-sm font-medium text-[#F5F3EE]">
+                            <p className="mt-1 text-sm font-medium text-[#231108]">
                               {order.items
                                 .map(
                                   (i) =>
@@ -2295,12 +2295,12 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                                 )
                                 .join(', ')}
                             </p>
-                            <p className="text-xs text-[#B8B5AE]">
+                            <p className="text-xs text-[#624B3B]">
                               Destination: {order.shippingCity}, {order.shippingCountry} ({order.carrier})
                             </p>
                           </div>
                           {order.trackingNumber === 'PENDING' ? (
-                            <span className="text-xs font-medium text-[#86EFAC] whitespace-nowrap shrink-0">
+                            <span className="text-xs font-medium text-[#B85312] whitespace-nowrap shrink-0">
                               Tracking Pending (Owner issues in 2–3 days)
                             </span>
                           ) : (
@@ -2308,7 +2308,7 @@ export function VendorHubView({ currency, onBackToShop }: VendorHubViewProps) {
                               <button
                                 type="button"
                                 onClick={() => void handleAdvanceShipment(order)}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#6EE7B7] text-[#0B1020] text-xs font-semibold rounded-xl hover:bg-[#93F5CB] whitespace-nowrap shrink-0 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] whitespace-nowrap shrink-0 cursor-pointer"
                               >
                                 <span>{transition.label}</span>
                                 <ArrowRight className="w-3.5 h-3.5" />

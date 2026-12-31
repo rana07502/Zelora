@@ -102,7 +102,7 @@ export async function optimizeImageFile(
       if (!ctx) {
         throw new Error('Image processing is not supported in this browser.');
       }
-      ctx.fillStyle = '#0B1020';
+      ctx.fillStyle = '#F5EFE6';
       ctx.fillRect(0, 0, targetW, targetH);
       loaded.drawToCanvas(ctx, targetW, targetH);
 

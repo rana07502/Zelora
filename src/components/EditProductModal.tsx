@@ -425,20 +425,20 @@ export function EditProductModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto bg-[#121933] border border-white/15 rounded-t-3xl sm:rounded-3xl p-5 sm:p-7 space-y-5 shadow-[0_32px_90px_-15px_rgba(0,0,0,0.85)]"
+        className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto bg-[#FFFDF9] border border-[#D4C5B2] rounded-t-3xl sm:rounded-3xl p-5 sm:p-7 space-y-5 shadow-[0_32px_90px_-15px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/10">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#DFD3C3]">
           <div>
-            <p className="text-xs tracking-[0.12em] uppercase text-[#86EFAC]">Edit Listed Item</p>
-            <h2 className="mt-1 text-xl font-semibold text-[#F5F3EE] truncate max-w-md">
+            <p className="text-xs tracking-[0.12em] uppercase text-[#B85312]">Edit Listed Item</p>
+            <h2 className="mt-1 text-xl font-semibold text-[#231108] truncate max-w-md">
               {product.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#0B1020] border border-white/15 text-[#B8B5AE] hover:text-[#F5F3EE] hover:border-[#6EE7B7] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#F5EFE6] border border-[#D4C5B2] text-[#624B3B] hover:text-[#231108] hover:border-[#B85312] cursor-pointer"
             aria-label="Close edit modal"
           >
             <X className="w-4 h-4" />
@@ -447,40 +447,40 @@ export function EditProductModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
-            <div className="p-3 bg-[#6EE7B7]/15 border border-[#6EE7B7]/40 rounded-xl text-xs text-[#BBF7D0]">
+            <div className="p-3 bg-[#B85312]/12 border border-[#B85312]/45 rounded-xl text-xs text-[#196432]">
               {formError}
             </div>
           )}
 
           <div>
-            <label className="block text-xs text-[#B8B5AE] mb-1">Product Title</label>
+            <label className="block text-xs text-[#624B3B] mb-1">Product Title</label>
             <input
               type="text"
               required
               maxLength={120}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+              className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Category</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ProductCategory)}
-                className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               >
                 {CATEGORIES.map((c) => (
-                  <option key={c} value={c} className="bg-[#121933] text-[#F5F3EE]">
+                  <option key={c} value={c} className="bg-[#FFFDF9] text-[#231108]">
                     {c}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Base Price (USD)</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Base Price (USD)</label>
               <input
                 type="number"
                 min="1"
@@ -488,13 +488,13 @@ export function EditProductModal({
                 required
                 value={priceUsd}
                 onChange={(e) => setPriceUsd(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               />
             </div>
           </div>
 
           {currency !== 'USD' && Number.isFinite(parseFloat(priceUsd)) && (
-            <p className="text-xs text-[#86EFAC]">
+            <p className="text-xs text-[#B85312]">
               Shoppers in {currency} will see{' '}
               {formatMoneyFromUsdCents(Math.round(parseFloat(priceUsd) * 100), currency)}
             </p>
@@ -502,35 +502,35 @@ export function EditProductModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Origin Country</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Origin Country</label>
               <select
                 value={originCountry}
                 onChange={(e) => setOriginCountry(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               >
                 {countryOptions.map((d) => (
-                  <option key={d.name} value={d.name} className="bg-[#121933] text-[#F5F3EE]">
+                  <option key={d.name} value={d.name} className="bg-[#FFFDF9] text-[#231108]">
                     {d.name}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Origin City</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Origin City</label>
               <input
                 type="text"
                 required
                 maxLength={80}
                 value={originCity}
                 onChange={(e) => setOriginCity(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Weight (kg)</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Weight (kg)</label>
               <input
                 type="number"
                 step="0.1"
@@ -539,11 +539,11 @@ export function EditProductModal({
                 required
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               />
             </div>
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Stock</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Stock</label>
               <input
                 type="number"
                 min="0"
@@ -551,59 +551,59 @@ export function EditProductModal({
                 required
                 value={stock}
                 onChange={(e) => setStock(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm font-mono-data text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm font-mono-data text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               />
             </div>
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Visual Plate</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Visual Plate</label>
               <select
                 value={visualVariant}
                 onChange={(e) => setVisualVariant(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               >
-                <option value="atelier-object" className="bg-[#121933]">Atelier</option>
-                <option value="speaker" className="bg-[#121933]">Audio</option>
-                <option value="pen" className="bg-[#121933]">Instrument</option>
-                <option value="textile" className="bg-[#121933]">Textile</option>
+                <option value="atelier-object" className="bg-[#FFFDF9]">Atelier</option>
+                <option value="speaker" className="bg-[#FFFDF9]">Audio</option>
+                <option value="pen" className="bg-[#FFFDF9]">Instrument</option>
+                <option value="textile" className="bg-[#FFFDF9]">Textile</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
-              <label className="block text-xs text-[#B8B5AE] mb-1">Visibility</label>
+              <label className="block text-xs text-[#624B3B] mb-1">Visibility</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as 'active' | 'archived')}
-                className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+                className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
               >
-                <option value="active" className="bg-[#121933]">Active (Visible in Store)</option>
-                <option value="archived" className="bg-[#121933]">Archived (Hidden from Shop)</option>
+                <option value="active" className="bg-[#FFFDF9]">Active (Visible in Store)</option>
+                <option value="archived" className="bg-[#FFFDF9]">Archived (Hidden from Shop)</option>
               </select>
             </div>
-            <label className="flex items-center gap-3 px-3 py-2.5 mt-0 sm:mt-5 bg-[#0B1020] border border-white/15 rounded-xl cursor-pointer">
+            <label className="flex items-center gap-3 px-3 py-2.5 mt-0 sm:mt-5 bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl cursor-pointer">
               <input
                 type="checkbox"
                 checked={featured}
                 onChange={(e) => setFeatured(e.target.checked)}
-                className="w-4 h-4 accent-[#6EE7B7] rounded cursor-pointer"
+                className="w-4 h-4 accent-[#B85312] rounded cursor-pointer"
               />
-              <span className="text-xs font-medium text-[#F5F3EE]">
+              <span className="text-xs font-medium text-[#231108]">
                 Feature in Hero Spotlight
               </span>
             </label>
           </div>
 
           {/* Product Photos */}
-          <div className="pt-2 border-t border-white/10 space-y-2.5">
+          <div className="pt-2 border-t border-[#DFD3C3] space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium text-[#F5F3EE]">
+              <label className="block text-xs font-medium text-[#231108]">
                 Product Photos ({photos.length}/{MAX_PRODUCT_PHOTOS})
               </label>
               <button
                 type="button"
                 onClick={() => setShowUrlFallback((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-[11px] text-[#86EFAC] hover:text-[#F5F3EE] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] text-[#B85312] hover:text-[#231108] cursor-pointer"
               >
                 <Link2 className="w-3 h-3" />
                 <span>{showUrlFallback ? 'Hide URL input' : 'Or paste image URL'}</span>
@@ -625,13 +625,13 @@ export function EditProductModal({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={processingPhotos || photos.length >= MAX_PRODUCT_PHOTOS}
-              className="w-full p-3.5 rounded-2xl border border-dashed border-white/20 bg-[#0B1020] hover:border-[#6EE7B7]/60 disabled:opacity-50 text-center transition-colors cursor-pointer"
+              className="w-full p-3.5 rounded-2xl border border-dashed border-[#D4C5B2] bg-[#F5EFE6] hover:border-[#B85312]/70 disabled:opacity-50 text-center transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-center gap-2 text-xs text-[#F5F3EE]">
+              <div className="flex items-center justify-center gap-2 text-xs text-[#231108]">
                 {processingPhotos ? (
-                  <Upload className="w-4 h-4 animate-pulse text-[#86EFAC]" />
+                  <Upload className="w-4 h-4 animate-pulse text-[#B85312]" />
                 ) : (
-                  <ImagePlus className="w-4 h-4 text-[#86EFAC]" />
+                  <ImagePlus className="w-4 h-4 text-[#B85312]" />
                 )}
                 <span>
                   {processingPhotos
@@ -643,18 +643,18 @@ export function EditProductModal({
               </div>
             </button>
 
-            {photoError && <p className="text-xs text-[#BBF7D0]">{photoError}</p>}
+            {photoError && <p className="text-xs text-[#196432]">{photoError}</p>}
 
             {loadingPhotos ? (
-              <p className="text-xs text-[#8E8B84]">Loading current photos...</p>
+              <p className="text-xs text-[#7A6252]">Loading current photos...</p>
             ) : (
               photos.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {photos.map((photo, idx) => (
                     <div
                       key={photo.id}
-                      className={`relative aspect-square rounded-xl overflow-hidden bg-[#0B1020] border ${
-                        idx === 0 ? 'border-[#6EE7B7]' : 'border-white/15'
+                      className={`relative aspect-square rounded-xl overflow-hidden bg-[#F5EFE6] border ${
+                        idx === 0 ? 'border-[#B85312]' : 'border-[#D4C5B2]'
                       }`}
                     >
                       <img
@@ -666,21 +666,21 @@ export function EditProductModal({
                       <button
                         type="button"
                         onClick={() => handleRemovePhoto(photo.id)}
-                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#0B1020]/85 text-[#F5F3EE] hover:text-[#86EFAC] flex items-center justify-center cursor-pointer"
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-[#F5EFE6]/90 text-[#231108] hover:text-[#A0460E] flex items-center justify-center cursor-pointer"
                         aria-label={`Remove ${photo.name}`}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                       {idx === 0 ? (
-                        <div className="absolute inset-x-0 bottom-0 bg-[#0B1020]/85 px-2 py-1 text-[10px] font-semibold text-[#86EFAC] flex items-center gap-1">
-                          <Star className="w-3 h-3 fill-[#6EE7B7] text-[#6EE7B7]" />
+                        <div className="absolute inset-x-0 bottom-0 bg-[#F5EFE6]/90 px-2 py-1 text-[10px] font-semibold text-[#B85312] flex items-center gap-1">
+                          <Star className="w-3 h-3 fill-[#B85312] text-[#B85312]" />
                           <span>Cover</span>
                         </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => handleSetCoverPhoto(photo.id)}
-                          className="absolute inset-x-0 bottom-0 bg-[#0B1020]/80 hover:bg-[#0B1020] px-2 py-1 text-[10px] font-medium text-[#F5F3EE] text-left cursor-pointer"
+                          className="absolute inset-x-0 bottom-0 bg-[#F5EFE6]/90 hover:bg-[#F5EFE6] px-2 py-1 text-[10px] font-medium text-[#231108] text-left cursor-pointer"
                         >
                           Set as cover
                         </button>
@@ -700,16 +700,16 @@ export function EditProductModal({
                   setPhotosModified(true);
                 }}
                 placeholder="https://example.com/product-photo.jpg"
-                className="w-full px-3 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+                className="w-full px-3 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
               />
             )}
           </div>
 
           {/* Item Specifications */}
-          <div className="pt-2 border-t border-white/10 space-y-2.5">
+          <div className="pt-2 border-t border-[#DFD3C3] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-[#F5F3EE] flex items-center gap-1.5">
-                <ListChecks className="w-3.5 h-3.5 text-[#86EFAC]" />
+              <p className="text-xs font-medium text-[#231108] flex items-center gap-1.5">
+                <ListChecks className="w-3.5 h-3.5 text-[#B85312]" />
                 <span>
                   Item Specifications ({specs.length}/{MAX_PRODUCT_SPECS})
                 </span>
@@ -717,9 +717,9 @@ export function EditProductModal({
               <button
                 type="button"
                 onClick={() => handleAddSpec()}
-                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#0B1020] border border-white/15 hover:border-[#6EE7B7] text-xs font-medium text-[#F5F3EE] rounded-lg whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] bg-[#F5EFE6] border border-[#D4C5B2] hover:border-[#B85312] text-xs font-medium text-[#231108] rounded-lg whitespace-nowrap cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5 text-[#86EFAC]" />
+                <Plus className="w-3.5 h-3.5 text-[#B85312]" />
                 <span>Add Spec</span>
               </button>
             </div>
@@ -734,7 +734,7 @@ export function EditProductModal({
                     key={preset}
                     type="button"
                     onClick={() => handleAddSpec(preset)}
-                    className="px-2.5 py-1 text-[11px] bg-[#0B1020] border border-white/12 hover:border-[#6EE7B7]/70 text-[#B8B5AE] hover:text-[#F5F3EE] rounded-lg cursor-pointer"
+                    className="px-2.5 py-1 text-[11px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#B85312] text-[#624B3B] hover:text-[#231108] rounded-lg cursor-pointer"
                   >
                     + {preset}
                   </button>
@@ -742,14 +742,14 @@ export function EditProductModal({
               </div>
             )}
 
-            {specError && <p className="text-xs text-[#BBF7D0]">{specError}</p>}
+            {specError && <p className="text-xs text-[#196432]">{specError}</p>}
 
             {specs.length > 0 && (
               <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                 {specs.map((spec, idx) => (
                   <div
                     key={spec.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 bg-[#0B1020] border border-white/10 rounded-xl items-center"
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl items-center"
                   >
                     <input
                       type="text"
@@ -757,7 +757,7 @@ export function EditProductModal({
                       value={spec.label}
                       onChange={(e) => handleUpdateSpec(spec.id, { label: e.target.value })}
                       placeholder={`Spec #${idx + 1} (e.g. Material)`}
-                      className="sm:col-span-5 px-2.5 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg"
+                      className="sm:col-span-5 px-2.5 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                     />
                     <div className="sm:col-span-7 flex items-center gap-2">
                       <input
@@ -766,12 +766,12 @@ export function EditProductModal({
                         value={spec.value}
                         onChange={(e) => handleUpdateSpec(spec.id, { value: e.target.value })}
                         placeholder="Value"
-                        className="flex-1 min-w-0 px-2.5 py-2 text-xs text-[#F5F3EE] placeholder:text-[#8E8B84] bg-[#121933] border border-white/15 rounded-lg"
+                        className="flex-1 min-w-0 px-2.5 py-2 text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-lg"
                       />
                       <button
                         type="button"
                         onClick={() => handleRemoveSpec(spec.id)}
-                        className="p-2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#B8B5AE] hover:text-[#86EFAC] cursor-pointer"
+                        className="p-2 min-h-[34px] min-w-[34px] flex items-center justify-center text-[#624B3B] hover:text-[#A0460E] cursor-pointer"
                         aria-label={`Remove specification ${idx + 1}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -784,40 +784,40 @@ export function EditProductModal({
           </div>
 
           <div>
-            <label className="block text-xs text-[#B8B5AE] mb-1">Description</label>
+            <label className="block text-xs text-[#624B3B] mb-1">Description</label>
             <textarea
               rows={3}
               required
               maxLength={1500}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl focus:outline-none focus:border-[#6EE7B7]"
+              className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
             />
           </div>
 
           <div>
-            <label className="block text-xs text-[#B8B5AE] mb-1">Tags (comma-separated)</label>
+            <label className="block text-xs text-[#624B3B] mb-1">Tags (comma-separated)</label>
             <input
               type="text"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm text-[#F5F3EE] bg-[#0B1020] border border-white/15 rounded-xl"
+              className="w-full px-3 py-2.5 text-sm text-[#231108] bg-[#F5EFE6] border border-[#D4C5B2] rounded-xl"
             />
           </div>
 
-          <div className="pt-3 border-t border-white/10 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+          <div className="pt-3 border-t border-[#DFD3C3] flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="px-5 py-2.5 min-h-[44px] bg-[#0B1020] border border-white/15 text-[#F5F3EE] text-sm font-medium rounded-xl hover:border-white/30 cursor-pointer"
+              className="px-5 py-2.5 min-h-[44px] bg-[#F5EFE6] border border-[#D4C5B2] text-[#231108] text-sm font-medium rounded-xl hover:border-[#C8B69F] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || processingPhotos}
-              className="px-6 py-2.5 min-h-[44px] bg-[#6EE7B7] text-[#0B1020] text-sm font-semibold rounded-xl hover:bg-[#93F5CB] disabled:opacity-50 cursor-pointer"
+              className="px-6 py-2.5 min-h-[44px] bg-[#B85312] text-white text-sm font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
             >
               {saving ? saveStatus || 'Saving...' : 'Save Changes'}
             </button>

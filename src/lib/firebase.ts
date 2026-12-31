@@ -81,6 +81,19 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function getUserDocId(user: { uid: string; email?: string | null }): string {
+  const email = user.email?.trim().toLowerCase();
+  if (
+    email &&
+    email.length >= 6 &&
+    email.length <= 160 &&
+    /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)
+  ) {
+    return email;
+  }
+  return user.uid;
+}
+
 export async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

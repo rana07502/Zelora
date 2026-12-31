@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -14,7 +15,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { syncUserChatPublicKey, type E2eeIdentity } from '../lib/e2ee';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, getUserDocId, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
 import type {
   CurrencyCode,
   PayoutMethod,
@@ -105,24 +106,85 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadUserRecords = useCallback(async (user: User) => {
-    const userPath = `users/${user.uid}`;
+    const userDocId = getUserDocId(user);
+    const userPath = `users/${userDocId}`;
+    const hasLegacyUidDoc = userDocId !== user.uid;
+    let legacyExists = false;
+    let legacyData: Partial<UserProfile> | null = null;
+
     setProfileLoading(true);
     try {
-      const userRef = doc(db, 'users', user.uid);
+      const userRef = doc(db, 'users', userDocId);
       const snap = await getDoc(userRef);
+
+      if (hasLegacyUidDoc) {
+        try {
+          const legacySnap = await getDoc(doc(db, 'users', user.uid));
+          if (legacySnap.exists()) {
+            legacyExists = true;
+            legacyData = legacySnap.data() as Partial<UserProfile>;
+          }
+        } catch (legacyErr) {
+          console.warn('Could not check legacy UID profile:', legacyErr);
+        }
+      }
+
       if (!snap.exists()) {
+        const defaultRole: UserProfile['role'] =
+          user.email?.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer';
         const newProfile: UserProfile = {
           uid: user.uid,
-          email: user.email || 'user@example.com',
-          displayName: user.displayName || user.email?.split('@')[0] || 'Global Shopper',
-          preferredCurrency: 'USD',
-          role: user.email?.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
+          email: userDocId,
+          displayName:
+            (legacyData?.displayName && legacyData.displayName.trim().slice(0, 100)) ||
+            user.displayName ||
+            user.email?.split('@')[0] ||
+            'Global Shopper',
+          preferredCurrency: legacyData?.preferredCurrency || 'USD',
+          role: defaultRole,
         };
-        await setDoc(userRef, {
+        const payload: Record<string, unknown> = {
           ...newProfile,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (typeof legacyData?.defaultCountry === 'string') {
+          payload.defaultCountry = legacyData.defaultCountry.slice(0, 80);
+          newProfile.defaultCountry = legacyData.defaultCountry.slice(0, 80);
+        }
+        if (typeof legacyData?.defaultCity === 'string') {
+          payload.defaultCity = legacyData.defaultCity.slice(0, 80);
+          newProfile.defaultCity = legacyData.defaultCity.slice(0, 80);
+        }
+        if (typeof legacyData?.defaultAddress === 'string') {
+          payload.defaultAddress = legacyData.defaultAddress.slice(0, 240);
+          newProfile.defaultAddress = legacyData.defaultAddress.slice(0, 240);
+        }
+        if (typeof legacyData?.defaultPostalCode === 'string') {
+          payload.defaultPostalCode = legacyData.defaultPostalCode.slice(0, 24);
+          newProfile.defaultPostalCode = legacyData.defaultPostalCode.slice(0, 24);
+        }
+        if (
+          typeof legacyData?.contactNumber === 'string' &&
+          legacyData.contactNumber.length >= 7 &&
+          legacyData.contactNumber.length <= 24 &&
+          /^\+?[0-9\s\-()]{7,24}$/.test(legacyData.contactNumber)
+        ) {
+          payload.contactNumber = legacyData.contactNumber;
+          newProfile.contactNumber = legacyData.contactNumber;
+        }
+        if (typeof legacyData?.gmailVerified === 'boolean') {
+          payload.gmailVerified = legacyData.gmailVerified;
+          newProfile.gmailVerified = legacyData.gmailVerified;
+        }
+        if (
+          typeof legacyData?.verifiedEmail === 'string' &&
+          /^[a-zA-Z0-9._%+-]+@(gmail|googlemail)\.com$/.test(legacyData.verifiedEmail)
+        ) {
+          payload.verifiedEmail = legacyData.verifiedEmail;
+          newProfile.verifiedEmail = legacyData.verifiedEmail;
+        }
+        await setDoc(userRef, payload);
         setUserProfile(newProfile);
       } else {
         setUserProfile(snap.data() as UserProfile);
@@ -131,21 +193,6 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(error, OperationType.GET, userPath);
     } finally {
       setProfileLoading(false);
-    }
-
-    // Load saved payment cards (strictly owner-only subcollection)
-    const cardsPath = `users/${user.uid}/paymentMethods`;
-    try {
-      const cardsQ = query(collection(db, cardsPath), orderBy('createdAt', 'desc'), limit(20));
-      const cardsSnap = await getDocs(cardsQ);
-      setSavedCards(
-        cardsSnap.docs.map((d) => ({
-          ...(d.data() as Omit<SavedPaymentMethod, 'id'>),
-          id: d.id,
-        }))
-      );
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, cardsPath);
     }
 
     let adminGrantExists = false;
@@ -161,6 +208,110 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       user.emailVerified !== false &&
       (user.email?.toLowerCase() === ADMIN_EMAIL || adminGrantExists);
 
+    // One-time idempotent migration from legacy users/{uid} to users/{email}
+    if (hasLegacyUidDoc && legacyExists && user.emailVerified !== false) {
+      try {
+        // Migrate paymentMethods
+        const legacyCardsSnap = await getDocs(collection(db, `users/${user.uid}/paymentMethods`));
+        for (const d of legacyCardsSnap.docs) {
+          const targetRef = doc(db, `users/${userDocId}/paymentMethods`, d.id);
+          const targetSnap = await getDoc(targetRef);
+          if (!targetSnap.exists()) {
+            const data = d.data();
+            await setDoc(targetRef, {
+              ownerId: user.uid,
+              cardholderName: data.cardholderName,
+              brand: data.brand,
+              last4: data.last4,
+              expMonth: data.expMonth,
+              expYear: data.expYear,
+              billingCountry: data.billingCountry,
+              tokenRef: data.tokenRef,
+              isDefault: Boolean(data.isDefault),
+              createdAt: serverTimestamp(),
+            });
+          }
+          await deleteDoc(d.ref);
+        }
+
+        // Migrate savedOrders
+        const legacySavedSnap = await getDocs(collection(db, `users/${user.uid}/savedOrders`));
+        for (const d of legacySavedSnap.docs) {
+          const targetRef = doc(db, `users/${userDocId}/savedOrders`, d.id);
+          const targetSnap = await getDoc(targetRef);
+          if (!targetSnap.exists()) {
+            const data = d.data();
+            await setDoc(targetRef, {
+              ownerId: user.uid,
+              ownerEmail: data.ownerEmail || userDocId,
+              storageLocation: data.storageLocation,
+              recipientName: data.recipientName,
+              shippingCountry: data.shippingCountry,
+              shippingCity: data.shippingCity,
+              shippingAddress: data.shippingAddress,
+              shippingPostalCode: data.shippingPostalCode,
+              items: data.items,
+              vendorIds: data.vendorIds,
+              currency: data.currency,
+              subtotalUsdCents: data.subtotalUsdCents,
+              shippingUsdCents: data.shippingUsdCents,
+              totalUsdCents: data.totalUsdCents,
+              paymentGateway: data.paymentGateway,
+              paymentBrand: data.paymentBrand,
+              paymentLast4: data.paymentLast4,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await deleteDoc(d.ref);
+        }
+
+        // Migrate payoutMethods (admin owner-only)
+        if (userIsAdmin) {
+          const legacyPayoutSnap = await getDocs(collection(db, `users/${user.uid}/payoutMethods`));
+          for (const d of legacyPayoutSnap.docs) {
+            const targetRef = doc(db, `users/${userDocId}/payoutMethods`, d.id);
+            const targetSnap = await getDoc(targetRef);
+            if (!targetSnap.exists()) {
+              const data = d.data();
+              await setDoc(targetRef, {
+                ownerId: user.uid,
+                holderName: data.holderName,
+                brand: data.brand,
+                last4: data.last4,
+                settlementCurrency: data.settlementCurrency,
+                billingCountry: data.billingCountry,
+                tokenRef: data.tokenRef,
+                isDefault: Boolean(data.isDefault),
+                createdAt: serverTimestamp(),
+              });
+            }
+            await deleteDoc(d.ref);
+          }
+        }
+
+        // Delete legacy UID root doc so Gmail appears directly on the first page of users
+        await deleteDoc(doc(db, 'users', user.uid));
+      } catch (migErr) {
+        console.warn('Could not finish migrating legacy UID profile to Gmail ID:', migErr);
+      }
+    }
+
+    // Load saved payment cards (strictly owner-only subcollection)
+    const cardsPath = `users/${userDocId}/paymentMethods`;
+    try {
+      const cardsQ = query(collection(db, cardsPath), orderBy('createdAt', 'desc'), limit(20));
+      const cardsSnap = await getDocs(cardsQ);
+      setSavedCards(
+        cardsSnap.docs.map((d) => ({
+          ...(d.data() as Omit<SavedPaymentMethod, 'id'>),
+          id: d.id,
+        }))
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, cardsPath);
+    }
+
     if (!userIsAdmin) {
       setPayoutMethods([]);
       setVendorProfile(null);
@@ -168,7 +319,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Load merchant receiving payout cards (strictly admin owner-only)
-    const payoutPath = `users/${user.uid}/payoutMethods`;
+    const payoutPath = `users/${userDocId}/payoutMethods`;
     try {
       const payoutQ = query(collection(db, payoutPath), orderBy('createdAt', 'desc'), limit(10));
       const payoutSnap = await getDocs(payoutQ);
@@ -310,9 +461,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const updatePreferredCurrency = useCallback(
     async (currency: CurrencyCode) => {
       if (!firebaseUser) return;
-      const userPath = `users/${firebaseUser.uid}`;
+      const userDocId = getUserDocId(firebaseUser);
+      const userPath = `users/${userDocId}`;
       try {
-        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+        await updateDoc(doc(db, 'users', userDocId), {
           preferredCurrency: currency,
           updatedAt: serverTimestamp(),
         });
