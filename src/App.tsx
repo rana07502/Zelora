@@ -117,6 +117,7 @@ function MarketplaceShell() {
   });
 
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
+  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   const [bagInitialStep, setBagInitialStep] = useState<'bag' | 'checkout'>('bag');
   const [trackingLookupCode, setTrackingLookupCode] = useState('');
@@ -127,7 +128,7 @@ function MarketplaceShell() {
   const [signInOpen, setSignInOpen] = useState(false);
   const [signInReason, setSignInReason] = useState<string | null>(null);
   const [pendingAfterAuth, setPendingAfterAuth] = useState<
-    null | { type: 'checkout' } | { type: 'view'; view: ActiveView }
+    null | { type: 'checkout' } | { type: 'buy_now' } | { type: 'view'; view: ActiveView }
   >(null);
 
   useEffect(() => {
@@ -218,7 +219,7 @@ function MarketplaceShell() {
   const requireSignIn = useCallback(
     (
       reason: string,
-      after?: { type: 'checkout' } | { type: 'view'; view: ActiveView }
+      after?: { type: 'checkout' } | { type: 'buy_now' } | { type: 'view'; view: ActiveView }
     ) => {
       setSignInReason(reason);
       setPendingAfterAuth(after || null);
@@ -232,7 +233,10 @@ function MarketplaceShell() {
     setSignInOpen(false);
     setSignInReason(null);
     setPendingAfterAuth(null);
-    if (next?.type === 'checkout') {
+    if (next?.type === 'checkout' || next?.type === 'buy_now') {
+      if (next.type === 'checkout') {
+        setBuyNowItem(null);
+      }
       setBagInitialStep('checkout');
       setBagOpen(true);
     } else if (next?.type === 'view') {
@@ -267,10 +271,10 @@ function MarketplaceShell() {
 
   const handleBuyNow = useCallback(
     (product: Product, qty = 1, variation?: ProductVariation) => {
-      addToCart(product, qty, variation);
+      setBuyNowItem({ product, variation, quantity: qty });
       setActiveProduct(null);
       if (!firebaseUser || !isAccountVerified) {
-        requireSignIn('Sign in to complete your purchase.', { type: 'checkout' });
+        requireSignIn('Sign in to complete your purchase.', { type: 'buy_now' });
         return;
       }
       setBagInitialStep('checkout');
@@ -383,6 +387,7 @@ function MarketplaceShell() {
                 type="button"
                 whileTap={{ scale: 0.96 }}
                 onClick={() => {
+                  setBuyNowItem(null);
                   setBagInitialStep('bag');
                   setBagOpen(true);
                 }}
@@ -461,14 +466,15 @@ function MarketplaceShell() {
                         See the Items
                       </motion.button>
 
-                      <motion.button
-                        type="button"
+                      <motion.a
+                        href="https://wa.me/923190147735"
+                        target="_blank"
+                        rel="noopener noreferrer"
                         whileTap={{ scale: 0.97 }}
-                        onClick={() => navigateTo('messages')}
-                        className="px-5 py-3 min-h-[44px] bg-[#1F7A3E] hover:bg-[#196432] text-white text-sm font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B]"
+                        className="inline-flex items-center justify-center px-5 py-3 min-h-[44px] bg-[#1F7A3E] hover:bg-[#196432] text-white text-sm font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B]"
                       >
-                        Chat with Us
-                      </motion.button>
+                        Chat on WhatsApp
+                      </motion.a>
                     </div>
                   </motion.div>
                 </div>
@@ -489,7 +495,7 @@ function MarketplaceShell() {
                         {productsLoading
                           ? 'Loading available items...'
                           : products.length === 0
-                            ? 'New items are coming soon. Message us anytime.'
+                            ? 'New items are coming soon. Message us on WhatsApp.'
                             : `Showing ${filteredProducts.length} ${
                                 filteredProducts.length === 1 ? 'item' : 'items'
                               } — sign in only when you buy.`}
@@ -698,6 +704,7 @@ function MarketplaceShell() {
                                       if ((product.variationCount ?? 0) > 0) {
                                         openProductDetail(product);
                                       } else {
+                                        setBuyNowItem(null);
                                         addToCart(product, 1);
                                         setBagInitialStep('bag');
                                         setBagOpen(true);
@@ -838,6 +845,17 @@ function MarketplaceShell() {
           <div className="space-y-2 text-sm">
             <h2 className="text-base font-bold text-white">Contact Zelora</h2>
             <p className="text-[#F0DFC8]">
+              WhatsApp:{' '}
+              <a
+                href="https://wa.me/923190147735"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4 hover:text-white transition-colors tabular-nums"
+              >
+                03190147735
+              </a>
+            </p>
+            <p className="text-[#F0DFC8]">
               Email{' '}
               <a
                 href="mailto:ranawasif0039@gmail.com"
@@ -847,13 +865,6 @@ function MarketplaceShell() {
               </a>
             </p>
             <div className="pt-1 flex flex-wrap items-center gap-4 text-xs text-[#F0DFC8]">
-              <button
-                type="button"
-                onClick={() => navigateTo('messages')}
-                className="underline underline-offset-4 hover:text-white transition-colors cursor-pointer"
-              >
-                Message Us
-              </button>
               <PWAInstallButton variant="footer" label="Install App" />
             </div>
           </div>
@@ -976,16 +987,21 @@ function MarketplaceShell() {
         isOpen={bagOpen}
         initialStep={bagInitialStep}
         cartItems={cartItems}
+        directCheckoutItem={buyNowItem}
         currency={currency}
         destinationCountry={destinationCountry}
         onChangeDestination={setDestinationCountry}
-        onClose={() => setBagOpen(false)}
+        onClose={() => {
+          setBagOpen(false);
+          setBuyNowItem(null);
+        }}
         onUpdateQty={updateCartQty}
         onRemoveItem={removeFromCart}
         onClearCart={() => setCartItems([])}
+        onClearDirectItem={() => setBuyNowItem(null)}
         onRequireSignIn={(reason) => {
           setBagOpen(false);
-          requireSignIn(reason, { type: 'checkout' });
+          requireSignIn(reason, { type: buyNowItem ? 'buy_now' : 'checkout' });
         }}
         onOrderConfirmed={(trackingCode) => {
           setOrdersTab('placed');
@@ -1009,6 +1025,7 @@ function MarketplaceShell() {
           setSignInOpen(false);
           setSignInReason(null);
           setPendingAfterAuth(null);
+          setBuyNowItem(null);
         }}
         onReady={handleAuthReady}
       />

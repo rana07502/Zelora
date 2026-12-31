@@ -25,6 +25,7 @@ interface CartCheckoutDrawerProps {
   isOpen: boolean;
   initialStep?: 'bag' | 'checkout';
   cartItems: CartItem[];
+  directCheckoutItem?: CartItem | null;
   currency: CurrencyCode;
   destinationCountry: string;
   onChangeDestination: (country: string) => void;
@@ -32,6 +33,7 @@ interface CartCheckoutDrawerProps {
   onUpdateQty: (productId: string, qty: number) => void;
   onRemoveItem: (productId: string) => void;
   onClearCart: () => void;
+  onClearDirectItem?: () => void;
   onOrderConfirmed?: (trackingNumber: string) => void;
   onOpenSavedOrders?: () => void;
   onRequireSignIn?: (reason: string) => void;
@@ -43,6 +45,7 @@ export function CartCheckoutDrawer({
   isOpen,
   initialStep = 'bag',
   cartItems,
+  directCheckoutItem = null,
   currency,
   destinationCountry,
   onChangeDestination,
@@ -50,6 +53,7 @@ export function CartCheckoutDrawer({
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  onClearDirectItem,
   onOrderConfirmed,
   onOpenSavedOrders,
   onRequireSignIn,
@@ -101,19 +105,25 @@ export function CartCheckoutDrawer({
     itemCount: number;
   } | null>(null);
 
+  const isDirectBuy = Boolean(directCheckoutItem);
+  const activeItems = useMemo(
+    () => (directCheckoutItem ? [directCheckoutItem] : cartItems),
+    [directCheckoutItem, cartItems]
+  );
+
   const subtotalUsdCents = useMemo(
     () =>
-      cartItems.reduce(
+      activeItems.reduce(
         (sum, item) =>
           sum + (item.variation ? item.variation.priceUsdCents : item.product.priceUsdCents) * item.quantity,
         0
       ),
-    [cartItems]
+    [activeItems]
   );
 
   const totalWeightKg = useMemo(
-    () => cartItems.reduce((sum, item) => sum + item.product.shippingWeightKg * item.quantity, 0),
-    [cartItems]
+    () => activeItems.reduce((sum, item) => sum + item.product.shippingWeightKg * item.quantity, 0),
+    [activeItems]
   );
 
   const shippingInfo = useMemo(
@@ -153,9 +163,14 @@ export function CartCheckoutDrawer({
   useEffect(() => {
     if (!isOpen) return;
     setCheckoutError(null);
-    if (initialStep === 'checkout' && cartItems.length > 0) {
+    if (initialStep === 'checkout' && activeItems.length > 0) {
       if (!firebaseUser || !isAccountVerified) {
-        setStep('bag');
+        if (isDirectBuy) {
+          onClearDirectItem?.();
+          onClose();
+        } else {
+          setStep('bag');
+        }
         return;
       }
       if (!recipientName && firebaseUser?.displayName) {
@@ -191,7 +206,7 @@ export function CartCheckoutDrawer({
       await signInWithGoogle();
       return;
     }
-    if (cartItems.length === 0) {
+    if (activeItems.length === 0) {
       setCheckoutError('Your shopping bag is empty.');
       return;
     }
@@ -219,7 +234,7 @@ export function CartCheckoutDrawer({
       .toString(36)
       .slice(2, 6)
       .toUpperCase()}`;
-    const vendorIds = Array.from(new Set(cartItems.map((i) => i.product.vendorId)));
+    const vendorIds = Array.from(new Set(activeItems.map((i) => i.product.vendorId)));
 
     setSavingOrder(true);
     try {
@@ -236,7 +251,7 @@ export function CartCheckoutDrawer({
         shippingPostalCode: (shippingPostalCode || userProfile?.defaultPostalCode || '')
           .trim()
           .slice(0, 24),
-        items: cartItems.map((i) => ({
+        items: activeItems.map((i) => ({
           productId: i.product.id,
           title: i.product.title,
           ...(i.variation ? { variationId: i.variation.id, variationLabel: i.variation.label } : {}),
@@ -262,9 +277,13 @@ export function CartCheckoutDrawer({
         savedOrderId,
         storageLocation: chosenLocation,
         totalUsdCents,
-        itemCount: cartItems.reduce((sum, item) => sum + item.quantity, 0),
+        itemCount: activeItems.reduce((sum, item) => sum + item.quantity, 0),
       });
-      onClearCart();
+      if (isDirectBuy) {
+        onClearDirectItem?.();
+      } else {
+        onClearCart();
+      }
       setStep('saved');
     } catch (error) {
       try {
@@ -296,7 +315,7 @@ export function CartCheckoutDrawer({
       return;
     }
 
-    if (cartItems.length === 0) {
+    if (activeItems.length === 0) {
       setCheckoutError('Your shopping bag is empty.');
       return;
     }
@@ -379,7 +398,7 @@ export function CartCheckoutDrawer({
       .slice(2, 6)
       .toUpperCase()}`;
     const trackingNumber = 'PENDING';
-    const vendorIds = Array.from(new Set(cartItems.map((i) => i.product.vendorId)));
+    const vendorIds = Array.from(new Set(activeItems.map((i) => i.product.vendorId)));
 
     const batch = writeBatch(db);
 
@@ -392,7 +411,7 @@ export function CartCheckoutDrawer({
       shippingCity: shippingCity.trim().slice(0, 80),
       shippingAddress: shippingAddress.trim().slice(0, 240),
       shippingPostalCode: shippingPostalCode.trim().slice(0, 24),
-      items: cartItems.map((i) => ({
+      items: activeItems.map((i) => ({
         productId: i.product.id,
         title: i.product.title,
         ...(i.variation ? { variationId: i.variation.id, variationLabel: i.variation.label } : {}),
@@ -417,7 +436,7 @@ export function CartCheckoutDrawer({
       updatedAt: serverTimestamp(),
     });
 
-    for (const item of cartItems) {
+    for (const item of activeItems) {
       if (!item.product.persistedInFirestore) continue;
       if (item.variation && item.variation.stock > 0) {
         const nextVarStock = Math.max(0, item.variation.stock - item.quantity);
@@ -446,7 +465,11 @@ export function CartCheckoutDrawer({
         totalUsdCents,
         carrier: shippingInfo.carrier,
       });
-      onClearCart();
+      if (isDirectBuy) {
+        onClearDirectItem?.();
+      } else {
+        onClearCart();
+      }
       setStep('confirmed');
       void refreshUserWallet();
       void refreshProducts();
@@ -478,6 +501,7 @@ export function CartCheckoutDrawer({
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setStep('bag');
+              onClearDirectItem?.();
               onClose();
             }
           }}
@@ -514,6 +538,7 @@ export function CartCheckoutDrawer({
             type="button"
             onClick={() => {
               setStep('bag');
+              onClearDirectItem?.();
               onClose();
             }}
             className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#624B3B] hover:text-[#231108] rounded-lg hover:bg-[#EDE3D4] cursor-pointer"
@@ -1063,10 +1088,10 @@ export function CartCheckoutDrawer({
         </motion.div>
 
         {/* Footer Summary */}
-        {step !== 'confirmed' && step !== 'saved' && cartItems.length > 0 && (
+        {step !== 'confirmed' && step !== 'saved' && activeItems.length > 0 && (
           <div className="px-5 sm:px-6 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] border-t border-[#DFD3C3] bg-[#FFFDF9] space-y-3">
             <div className="flex items-center justify-between text-xs text-[#624B3B]">
-              <span>Subtotal ({cartItems.reduce((a, b) => a + b.quantity, 0)} items)</span>
+              <span>Subtotal ({activeItems.reduce((a, b) => a + b.quantity, 0)} items)</span>
               <span className="font-mono-data text-[#231108]">
                 {formatMoneyFromUsdCents(subtotalUsdCents, currency)}
               </span>
@@ -1122,7 +1147,15 @@ export function CartCheckoutDrawer({
                 <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={() => setStep('bag')}
+                    onClick={() => {
+                      if (isDirectBuy) {
+                        setStep('bag');
+                        onClearDirectItem?.();
+                        onClose();
+                      } else {
+                        setStep('bag');
+                      }
+                    }}
                     className="px-4 py-3 min-h-[48px] border border-[#D4C5B2] bg-[#F5EFE6] text-sm font-medium text-[#231108] rounded-xl hover:border-[#B85312]/60 cursor-pointer"
                   >
                     Back
