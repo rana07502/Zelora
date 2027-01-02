@@ -402,6 +402,30 @@
           "format": "email",
           "maxLength": 160
         },
+        "cancelRequestStatus": {
+          "type": "string",
+          "enum": ["pending", "approved", "declined"]
+        },
+        "cancelRequestReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "cancelRequestedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cancelResolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cancelResolvedByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "buyerHidden": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

@@ -15,7 +15,11 @@ function createFirestoreDb() {
   try {
     return initializeFirestore(
       app,
-      { experimentalAutoDetectLongPolling: true },
+      {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 15 },
+        ignoreUndefinedProperties: true,
+      },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
@@ -94,12 +98,40 @@ export function getUserDocId(user: { uid: string; email?: string | null }): stri
   return user.uid;
 }
 
-export async function testConnection(): Promise<void> {
+export function isFirestoreOfflineError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  const message =
+    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    message.includes('the client is offline') ||
+    message.includes('could not reach cloud firestore backend') ||
+    message.includes('failed to get document because the client is offline') ||
+    message.includes('network error')
+  );
+}
+
+export async function testConnection(retried = false): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    window.addEventListener('online', () => void testConnection(true), { once: true });
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isFirestoreOfflineError(error)) {
+      if (!retried) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        return testConnection(true);
+      }
+      console.warn(
+        'Cloud Firestore could not be reached right now. Check your internet connection or firewall/ad-blocker for firestore.googleapis.com.'
+      );
     }
   }
 }

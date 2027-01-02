@@ -63,9 +63,9 @@ const CATEGORIES: ProductCategory[] = [
 
 const NEXT_STATUS_MAP: Partial<Record<OrderStatus, { next: OrderStatus; label: string; note: string }>> = {
   not_placed: {
-    next: 'order_placed',
-    label: 'Move to Order Placed',
-    note: 'Order reviewed and confirmed by store owner.',
+    next: 'dispatched',
+    label: 'Mark Dispatched',
+    note: 'Packed and handed over to courier for delivery.',
   },
   order_placed: {
     next: 'dispatched',

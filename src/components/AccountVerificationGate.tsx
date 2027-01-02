@@ -546,8 +546,13 @@ export function AccountVerificationGate({
   return (
     <div className="min-h-[calc(100vh-4rem)] leather-hero flex flex-col justify-center px-4 py-12">
       <div className="max-w-md w-full mx-auto space-y-6">
-        <div className="text-center space-y-1.5">
-          <p className="text-3xl font-extrabold tracking-tight text-white">Zelora</p>
+        <div className="text-center space-y-2">
+          <img
+            src="/assets/aistudio/Gemini_Generated_Image_b653f804e8da110d_b3b4c31f.jpeg"
+            alt="Brintol logo"
+            className="w-20 h-20 mx-auto rounded-xl object-cover border border-[#E8C79B]/45 shadow-lg"
+          />
+          <p className="text-3xl font-extrabold tracking-tight text-white">Brintol</p>
           <p className="text-xs text-[#F0DFC8]">Account Verification Required</p>
         </div>
         {cardContent}

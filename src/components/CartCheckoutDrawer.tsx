@@ -15,6 +15,7 @@ import {
   GLOBAL_DESTINATIONS,
 } from '../lib/currency';
 import { db, getUserDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import { generateOrderNumber } from '../lib/orderNumber';
 import type { CardBrand, CartItem, CurrencyCode, PaymentGateway } from '../types/marketplace';
 import { CardBrandLogo } from './CardBrandLogo';
 import { useMarketplaceAuth } from './FirebaseProvider';
@@ -36,6 +37,7 @@ interface CartCheckoutDrawerProps {
   onClearDirectItem?: () => void;
   onOrderConfirmed?: (trackingNumber: string) => void;
   onOpenSavedOrders?: () => void;
+  onOpenPrivacyPolicy?: () => void;
   onRequireSignIn?: (reason: string) => void;
 }
 
@@ -56,6 +58,7 @@ export function CartCheckoutDrawer({
   onClearDirectItem,
   onOrderConfirmed,
   onOpenSavedOrders,
+  onOpenPrivacyPolicy,
   onRequireSignIn,
 }: CartCheckoutDrawerProps) {
   const {
@@ -234,10 +237,7 @@ export function CartCheckoutDrawer({
       paymentLast4 = 'WIRE';
     }
 
-    const savedOrderId = `SAV-${Date.now().toString(36).toUpperCase()}-${Math.random()
-      .toString(36)
-      .slice(2, 6)
-      .toUpperCase()}`;
+    const savedOrderId = generateOrderNumber();
     const vendorIds = Array.from(new Set(activeItems.map((i) => i.product.vendorId)));
 
     setSavingOrder(true);
@@ -397,17 +397,44 @@ export function CartCheckoutDrawer({
     }
 
     setPlacingOrder(true);
-    const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random()
-      .toString(36)
-      .slice(2, 6)
-      .toUpperCase()}`;
     const trackingNumber = 'PENDING';
     const vendorIds = Array.from(new Set(activeItems.map((i) => i.product.vendorId)));
 
-    const batch = writeBatch(db);
+    // Read live stock before committing so stale cart/localStorage values never fail the order batch
+    const pendingStockQtyByPath = new Map<string, number>();
+    for (const item of activeItems) {
+      if (!item.product.persistedInFirestore) continue;
+      const targetPath = item.variation
+        ? `products/${item.product.id}/variations/${item.variation.id}`
+        : `products/${item.product.id}`;
+      pendingStockQtyByPath.set(
+        targetPath,
+        (pendingStockQtyByPath.get(targetPath) || 0) + item.quantity
+      );
+    }
 
-    const orderRef = doc(db, 'orders', orderId);
-    batch.set(orderRef, {
+    const stockUpdates: { targetRef: ReturnType<typeof doc>; nextStock: number }[] = [];
+    for (const [targetPath, totalQty] of pendingStockQtyByPath.entries()) {
+      try {
+        const segments = targetPath.split('/');
+        const targetRef =
+          segments.length === 4
+            ? doc(db, segments[0], segments[1], segments[2], segments[3])
+            : doc(db, segments[0], segments[1]);
+        const liveSnap = await getDoc(targetRef);
+        if (!liveSnap.exists()) continue;
+        const liveStock = Number(liveSnap.data().stock);
+        if (!Number.isFinite(liveStock) || liveStock <= 0) continue;
+        const nextStock = Math.max(0, Math.floor(liveStock) - totalQty);
+        if (nextStock < liveStock) {
+          stockUpdates.push({ targetRef, nextStock });
+        }
+      } catch (stockErr) {
+        console.warn(`Skipping live stock update for ${targetPath}:`, stockErr);
+      }
+    }
+
+    const orderPayload = {
       buyerId: firebaseUser.uid,
       buyerEmail: firebaseUser.email || 'buyer@gmail.com',
       recipientName: recipientName.trim().slice(0, 100),
@@ -435,49 +462,48 @@ export function CartCheckoutDrawer({
       paymentLast4,
       trackingNumber,
       carrier: shippingInfo.carrier,
-      status: 'not_placed',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+      status: 'not_placed' as const,
+    };
 
-    // Read live stock before decrementing so stale cart/localStorage values never fail the order batch
-    const pendingStockQtyByPath = new Map<string, number>();
-    for (const item of activeItems) {
-      if (!item.product.persistedInFirestore) continue;
-      const targetPath = item.variation
-        ? `products/${item.product.id}/variations/${item.variation.id}`
-        : `products/${item.product.id}`;
-      pendingStockQtyByPath.set(
-        targetPath,
-        (pendingStockQtyByPath.get(targetPath) || 0) + item.quantity
-      );
-    }
+    const triedOrderIds = new Set<string>();
+    let orderId = '';
+    let lastError: unknown = null;
 
-    for (const [targetPath, totalQty] of pendingStockQtyByPath.entries()) {
-      try {
-        const segments = targetPath.split('/');
-        const targetRef =
-          segments.length === 4
-            ? doc(db, segments[0], segments[1], segments[2], segments[3])
-            : doc(db, segments[0], segments[1]);
-        const liveSnap = await getDoc(targetRef);
-        if (!liveSnap.exists()) continue;
-        const liveStock = Number(liveSnap.data().stock);
-        if (!Number.isFinite(liveStock) || liveStock <= 0) continue;
-        const nextStock = Math.max(0, Math.floor(liveStock) - totalQty);
-        if (nextStock < liveStock) {
-          batch.update(targetRef, {
-            stock: nextStock,
+    try {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        orderId = generateOrderNumber(triedOrderIds);
+        triedOrderIds.add(orderId);
+        const batch = writeBatch(db);
+        const orderRef = doc(db, 'orders', orderId);
+        batch.set(orderRef, {
+          ...orderPayload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        for (const update of stockUpdates) {
+          batch.update(update.targetRef, {
+            stock: update.nextStock,
             updatedAt: serverTimestamp(),
           });
         }
-      } catch (stockErr) {
-        console.warn(`Skipping live stock update for ${targetPath}:`, stockErr);
+        try {
+          await batch.commit();
+          lastError = null;
+          break;
+        } catch (err) {
+          lastError = err;
+          const code =
+            err && typeof err === 'object' && 'code' in err
+              ? String((err as { code?: unknown }).code)
+              : '';
+          if (code !== 'already-exists' || attempt === 2) {
+            throw err;
+          }
+        }
       }
-    }
 
-    try {
-      await batch.commit();
+      if (lastError) throw lastError;
+
       setConfirmedOrder({
         orderId,
         trackingNumber,
@@ -634,7 +660,7 @@ export function CartCheckoutDrawer({
                   Your order has been received via {confirmedOrder.carrier} (Estimated delivery:{' '}
                   {shippingInfo.etaLabel}). It is currently in{' '}
                   <span className="font-semibold text-[#231108]">Not Placed</span> while the store
-                  owner reviews it and moves it to Order Placed or In Transit.
+                  owner reviews it and moves it to Dispatched or In Transit.
                 </p>
 
                 <div className="mt-5 pt-4 border-t border-[#DFD3C3] flex items-center justify-between text-sm">
@@ -1212,6 +1238,22 @@ export function CartCheckoutDrawer({
                     </span>
                   </button>
                 )}
+                <p className="text-[11px] text-[#624B3B] text-center leading-relaxed">
+                  Your contact and delivery details are used only to fulfill this order and are
+                  never sold.{' '}
+                  {onOpenPrivacyPolicy && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPrivacyPolicy();
+                      }}
+                      className="text-[#B85312] underline underline-offset-2 font-medium cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>
+                  )}
+                </p>
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-# Zelora
+# Brintol
 
 A worldwide curated marketplace with multi-currency checkout, saved payment cards, global shipping tracking, vendor storefronts, messaging, and verified reviews.
 

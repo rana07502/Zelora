@@ -15,7 +15,15 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { syncUserChatPublicKey, type E2eeIdentity } from '../lib/e2ee';
-import { auth, db, getUserDocId, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  getUserDocId,
+  googleProvider,
+  handleFirestoreError,
+  isFirestoreOfflineError,
+  OperationType,
+} from '../lib/firebase';
 import type {
   CurrencyCode,
   PayoutMethod,
@@ -86,7 +94,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       userProfile.contactNumber.trim().length >= 7
   );
 
-  const refreshProducts = useCallback(async () => {
+  const refreshProducts = useCallback(async (retried = false) => {
     setProductsLoading(true);
     try {
       const q = query(collection(db, 'products'), orderBy('createdAt', 'desc'), limit(50));
@@ -98,6 +106,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       }));
       setProducts(firestoreProducts.filter((p) => p.status === 'active'));
     } catch (error) {
+      if (isFirestoreOfflineError(error) && !retried) {
+        setTimeout(() => {
+          void refreshProducts(true);
+        }, 2000);
+        return;
+      }
       console.warn('Could not load products from Firestore:', error);
       setProducts([]);
     } finally {
@@ -115,7 +129,14 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     setProfileLoading(true);
     try {
       const userRef = doc(db, 'users', userDocId);
-      const snap = await getDoc(userRef);
+      let snap;
+      try {
+        snap = await getDoc(userRef);
+      } catch (firstErr) {
+        if (!isFirestoreOfflineError(firstErr)) throw firstErr;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        snap = await getDoc(userRef);
+      }
 
       if (hasLegacyUidDoc) {
         try {
@@ -190,6 +211,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         setUserProfile(snap.data() as UserProfile);
       }
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        console.warn('Firestore is currently offline; will retry loading profile when reconnected.');
+        return;
+      }
       handleFirestoreError(error, OperationType.GET, userPath);
     } finally {
       setProfileLoading(false);
@@ -201,6 +226,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       adminGrantExists = adminSnap.exists();
       setHasPasscodeAdminGrant(adminGrantExists);
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        console.warn('Firestore offline while checking admin grant.');
+        return;
+      }
       handleFirestoreError(error, OperationType.GET, `admins/${user.uid}`);
     }
 
@@ -309,6 +338,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         }))
       );
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        console.warn('Firestore offline while loading saved cards.');
+        return;
+      }
       handleFirestoreError(error, OperationType.LIST, cardsPath);
     }
 
@@ -330,6 +363,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         }))
       );
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        console.warn('Firestore offline while loading payout methods.');
+        return;
+      }
       handleFirestoreError(error, OperationType.LIST, payoutPath);
     }
 
@@ -345,6 +382,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         setVendorProfile(null);
       }
     } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        console.warn('Firestore offline while loading vendor profile.');
+        return;
+      }
       handleFirestoreError(error, OperationType.GET, `vendors/${user.uid}`);
     }
   }, []);
@@ -352,6 +393,18 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshProducts();
   }, [refreshProducts]);
+
+  // Automatically re-sync catalog and user profile when network connectivity returns
+  useEffect(() => {
+    const handleOnline = () => {
+      void refreshProducts();
+      if (firebaseUser) {
+        void loadUserRecords(firebaseUser);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [firebaseUser, loadUserRecords, refreshProducts]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -386,6 +439,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         setHasPasscodeAdminGrant(snap.exists());
       },
       (error) => {
+        if (isFirestoreOfflineError(error)) {
+          console.warn('Firestore offline while watching admin grant.');
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, adminDocPath);
       }
     );

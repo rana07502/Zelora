@@ -13,7 +13,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
+          'favicon.ico',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -21,8 +21,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Zelora',
-          short_name: 'Zelora',
+          name: 'Brintol',
+          short_name: 'Brintol',
           description:
             'Browse curated goods freely and sign in only when ready to buy, with multi-currency pricing and global delivery tracking.',
           theme_color: '#4A2310',

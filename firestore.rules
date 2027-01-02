@@ -251,7 +251,7 @@ service cloud.firestore {
 
     function isValidOrder(data) {
       return data.keys().hasAll(['buyerId', 'buyerEmail', 'recipientName', 'shippingCountry', 'shippingCity', 'shippingAddress', 'shippingPostalCode', 'items', 'vendorIds', 'currency', 'subtotalUsdCents', 'shippingUsdCents', 'totalUsdCents', 'paymentGateway', 'paymentBrand', 'paymentLast4', 'trackingNumber', 'carrier', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['buyerId', 'buyerEmail', 'recipientName', 'shippingCountry', 'shippingCity', 'shippingAddress', 'shippingPostalCode', 'items', 'vendorIds', 'currency', 'subtotalUsdCents', 'shippingUsdCents', 'totalUsdCents', 'paymentGateway', 'paymentBrand', 'paymentLast4', 'trackingNumber', 'carrier', 'status', 'trackingSentAt', 'trackingSentByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['buyerId', 'buyerEmail', 'recipientName', 'shippingCountry', 'shippingCity', 'shippingAddress', 'shippingPostalCode', 'items', 'vendorIds', 'currency', 'subtotalUsdCents', 'shippingUsdCents', 'totalUsdCents', 'paymentGateway', 'paymentBrand', 'paymentLast4', 'trackingNumber', 'carrier', 'status', 'trackingSentAt', 'trackingSentByEmail', 'cancelRequestStatus', 'cancelRequestReason', 'cancelRequestedAt', 'cancelResolvedAt', 'cancelResolvedByEmail', 'buyerHidden', 'createdAt', 'updatedAt'])
         && isValidId(data.buyerId)
         && data.buyerEmail is string && data.buyerEmail.size() >= 3 && data.buyerEmail.size() <= 160
         && data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 100
@@ -273,6 +273,12 @@ service cloud.firestore {
         && isValidOrderStatus(data.status)
         && (!('trackingSentAt' in data) || data.trackingSentAt is timestamp)
         && (!('trackingSentByEmail' in data) || (data.trackingSentByEmail is string && data.trackingSentByEmail.size() >= 3 && data.trackingSentByEmail.size() <= 160))
+        && (!('cancelRequestStatus' in data) || data.cancelRequestStatus in ['pending', 'approved', 'declined'])
+        && (!('cancelRequestReason' in data) || (data.cancelRequestReason is string && data.cancelRequestReason.size() <= 300))
+        && (!('cancelRequestedAt' in data) || data.cancelRequestedAt is timestamp)
+        && (!('cancelResolvedAt' in data) || data.cancelResolvedAt is timestamp)
+        && (!('cancelResolvedByEmail' in data) || (data.cancelResolvedByEmail is string && data.cancelResolvedByEmail.size() >= 3 && data.cancelResolvedByEmail.size() <= 160))
+        && (!('buyerHidden' in data) || data.buyerHidden is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -701,7 +707,7 @@ service cloud.firestore {
           (
             isPrimaryOwner() &&
             incoming().trackingNumber == 'PENDING' &&
-            incoming().status in ['not_placed', 'order_placed', 'in_transit', 'delivered'] &&
+            incoming().status in ['not_placed', 'order_placed', 'dispatched', 'in_transit', 'delivered'] &&
             !('trackingSentAt' in incoming()) &&
             !('trackingSentByEmail' in incoming())
           ) ||
@@ -735,15 +741,23 @@ service cloud.firestore {
             incoming().trackingNumber == existing().trackingNumber &&
             (!('trackingSentAt' in incoming()) ? !('trackingSentAt' in existing()) : ('trackingSentAt' in existing() && incoming().trackingSentAt == existing().trackingSentAt)) &&
             (!('trackingSentByEmail' in incoming()) ? !('trackingSentByEmail' in existing()) : ('trackingSentByEmail' in existing() && incoming().trackingSentByEmail == existing().trackingSentByEmail)) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelRequestStatus', 'cancelResolvedAt', 'cancelResolvedByEmail', 'updatedAt']) &&
+            (!('cancelResolvedByEmail' in incoming()) || incoming().cancelResolvedByEmail == request.auth.token.email)
           ) ||
           (
             !isTerminalOrderStatus(existing().status) &&
             isOwner(existing().buyerId) &&
             existing().status in ['not_placed', 'order_placed'] &&
-            incoming().status == 'cancelled' &&
+            incoming().status == existing().status &&
             incoming().trackingNumber == existing().trackingNumber &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            incoming().cancelRequestStatus == 'pending' &&
+            incoming().cancelRequestedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['cancelRequestStatus', 'cancelRequestReason', 'cancelRequestedAt', 'updatedAt'])
+          ) ||
+          (
+            isOwner(existing().buyerId) &&
+            incoming().buyerHidden == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['buyerHidden', 'updatedAt'])
           )
         );
       allow delete: if isAdmin() && isValidId(orderId);
@@ -775,8 +789,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
-          (!isTerminalOrderStatus(existing().status) && isOwner(existing().buyerId) && existing().status == 'order_placed' && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'events', 'updatedAt']))
+          isAdmin()
         );
       allow delete: if isAdmin() && isValidId(trackingNumber);
     }

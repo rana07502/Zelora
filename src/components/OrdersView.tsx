@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -19,9 +20,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   Eye,
   Lock,
+  Mail,
   MapPin,
   Package,
   Pencil,
@@ -32,6 +35,7 @@ import {
   Truck,
   UserCheck,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   estimateGlobalShippingUsdCents,
@@ -39,7 +43,14 @@ import {
   formatMoneyFromUsdCents,
   GLOBAL_DESTINATIONS,
 } from '../lib/currency';
-import { db, getUserDocId, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  db,
+  getUserDocId,
+  handleFirestoreError,
+  isFirestoreOfflineError,
+  OperationType,
+} from '../lib/firebase';
+import { generateOrderNumber, isElevenDigitOrderNumber } from '../lib/orderNumber';
 import type {
   CurrencyCode,
   OrderRecord,
@@ -53,7 +64,7 @@ import { useMarketplaceAuth } from './FirebaseProvider';
 import { PayoutSettingsPanel } from './PayoutSettingsPanel';
 
 type OrderCategoryFilter = 'all' | 'not_placed' | 'pending' | 'transit' | 'delivered';
-type DirectStage = 'not_placed' | 'order_placed' | 'in_transit' | 'delivered';
+type DirectStage = 'not_placed' | 'dispatched' | 'in_transit' | 'delivered';
 type DetailSelection = { kind: 'saved'; id: string } | { kind: 'placed'; id: string } | null;
 
 const MILESTONE_STEPS: { key: OrderStatus; label: string }[] = [
@@ -68,9 +79,9 @@ const MILESTONE_STEPS: { key: OrderStatus; label: string }[] = [
 
 const NEXT_STATUS_MAP: Partial<Record<OrderStatus, { next: OrderStatus; label: string; note: string }>> = {
   not_placed: {
-    next: 'order_placed',
-    label: 'Move to Order Placed',
-    note: 'Order reviewed and confirmed by store owner.',
+    next: 'dispatched',
+    label: 'Move to Dispatched',
+    note: 'Packed and handed over to courier for delivery.',
   },
   order_placed: {
     next: 'dispatched',
@@ -112,6 +123,13 @@ const TRANSIT_STATUSES: OrderStatus[] = [
   'out_for_delivery',
 ];
 
+const IN_TRANSIT_ONLY_STATUSES: OrderStatus[] = [
+  'export_customs',
+  'in_transit',
+  'import_customs',
+  'out_for_delivery',
+];
+
 const DIRECT_STAGES: {
   key: DirectStage;
   label: string;
@@ -127,11 +145,11 @@ const DIRECT_STAGES: {
     description: 'Received order waiting in Not Placed until confirmed.',
   },
   {
-    key: 'order_placed',
-    label: 'Order Placed',
-    notPlacedAction: 'Add to Order Placed',
-    placedAction: 'Move to Order Placed',
-    description: 'Confirmed and queued for dispatch at origin studio.',
+    key: 'dispatched',
+    label: 'Dispatched',
+    notPlacedAction: 'Add to Dispatched',
+    placedAction: 'Move to Dispatched',
+    description: 'Packed and dispatched to the buyer; cancellation requests close.',
   },
   {
     key: 'in_transit',
@@ -176,11 +194,66 @@ function getOrderStatusLabel(status: OrderStatus): string {
 
 function getOrderDirectBucket(status: OrderStatus): DirectStage | null {
   if (status === 'not_placed') return 'not_placed';
-  if (status === 'order_placed') return 'order_placed';
-  if (TRANSIT_STATUSES.includes(status)) return 'in_transit';
+  if (status === 'dispatched' || status === 'order_placed') return 'dispatched';
+  if (IN_TRANSIT_ONLY_STATUSES.includes(status)) return 'in_transit';
   if (status === 'delivered') return 'delivered';
   return null;
 }
+
+function isOrderDispatchedStatus(status: OrderStatus): boolean {
+  return TRANSIT_STATUSES.includes(status);
+}
+
+function getBuyerProgressIndex(status: OrderStatus): number {
+  if (status === 'not_placed') return 0;
+  if (status === 'order_placed') return 1;
+  if (TRANSIT_STATUSES.includes(status)) return 2;
+  if (status === 'delivered') return 3;
+  return -1;
+}
+
+function buildBuyerDispatchMessage(order: OrderRecord): string {
+  const statusLabel = getOrderStatusLabel(order.status);
+  const itemSummary = order.items
+    .map(
+      (i) => `${i.quantity}x ${i.title}${i.variationLabel ? ` (${i.variationLabel})` : ''}`
+    )
+    .join(', ');
+  const trackingLine =
+    order.trackingNumber && order.trackingNumber !== 'PENDING'
+      ? `Tracking Number: ${order.trackingNumber} (${order.carrier})`
+      : `Carrier: ${order.carrier} (tracking number will be added in your Orders page once issued by the courier)`;
+  const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const heading =
+    order.status === 'delivered'
+      ? `Your Brintol order #${order.id} has been delivered.`
+      : isOrderDispatchedStatus(order.status)
+        ? `Good news — your Brintol order #${order.id} has been dispatched (${statusLabel}).`
+        : `Update on your Brintol order #${order.id}: status is now ${statusLabel}.`;
+
+  return [
+    `Hi ${order.recipientName || 'Customer'},`,
+    '',
+    heading,
+    `Items: ${itemSummary}`,
+    trackingLine,
+    originUrl ? `View your order anytime: ${originUrl}` : '',
+    '',
+    'Questions? Reply to this email or contact WhatsApp 03190147735.',
+    '— Brintol',
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
+}
+
+function buildBuyerDispatchMailto(order: OrderRecord): string {
+  const statusLabel = getOrderStatusLabel(order.status);
+  const subject = `Brintol Order #${order.id} — ${statusLabel}`;
+  const body = buildBuyerDispatchMessage(order);
+  return `mailto:${encodeURIComponent(order.buyerEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+const SEEN_DISPATCH_KEY = 'brintol_seen_dispatch_states';
 
 function generateTrackingSuggestion(): string {
   return `MRD-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -221,11 +294,14 @@ function buildInitialEventsForStage(
       timestampIso: nowIso,
     },
   ];
-  if (targetStatus === 'in_transit' || targetStatus === 'delivered') {
+  if (targetStatus === 'dispatched' || targetStatus === 'in_transit' || targetStatus === 'delivered') {
     events.push({
-      status: 'in_transit',
+      status: targetStatus === 'dispatched' ? 'dispatched' : 'in_transit',
       location: primaryOrigin,
-      note: `Dispatched from ${primaryOrigin} on international route toward ${destinationRegion}.`,
+      note:
+        targetStatus === 'dispatched'
+          ? `Order packed and dispatched from ${primaryOrigin} toward ${destinationRegion}.`
+          : `Dispatched from ${primaryOrigin} on international route toward ${destinationRegion}.`,
       timestampIso: nowIso,
     });
   }
@@ -311,6 +387,61 @@ export function OrdersView({
   const [searchingShipment, setSearchingShipment] = useState(false);
   const [shipmentError, setShipmentError] = useState<string | null>(null);
   const [advancingOrderId, setAdvancingOrderId] = useState<string | null>(null);
+
+  // Order cancel request workflow (buyer request before dispatch, admin review)
+  const [cancelRequestOrderId, setCancelRequestOrderId] = useState<string | null>(null);
+  const [draftCancelReason, setDraftCancelReason] = useState('');
+  const [submittingCancelRequest, setSubmittingCancelRequest] = useState(false);
+  const [cancelFeedbackBanner, setCancelFeedbackBanner] = useState<string | null>(null);
+  const [cancelFeedbackError, setCancelFeedbackError] = useState<string | null>(null);
+  const [resolvingCancelOrderId, setResolvingCancelOrderId] = useState<string | null>(null);
+
+  // Dispatch notification helpers
+  const [copiedDispatchOrderId, setCopiedDispatchOrderId] = useState<string | null>(null);
+  const [lastUpdatedOrder, setLastUpdatedOrder] = useState<OrderRecord | null>(null);
+  const [seenDispatchMap, setSeenDispatchMap] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(SEEN_DISPATCH_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // One-click remove / clear all history states
+  const [removingOrderId, setRemovingOrderId] = useState<string | null>(null);
+  const [clearingAllHistory, setClearingAllHistory] = useState(false);
+  const [hiddenShipmentIds, setHiddenShipmentIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!firebaseUser || isAdmin) {
+      setHiddenShipmentIds([]);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`brintol_hidden_shipments_${firebaseUser.uid}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      setHiddenShipmentIds(
+        Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+      );
+    } catch {
+      setHiddenShipmentIds([]);
+    }
+  }, [firebaseUser, isAdmin]);
+
+  const persistHiddenShipments = useCallback(
+    (next: string[]) => {
+      const unique = Array.from(new Set(next));
+      setHiddenShipmentIds(unique);
+      if (!firebaseUser) return;
+      try {
+        localStorage.setItem(`brintol_hidden_shipments_${firebaseUser.uid}`, JSON.stringify(unique));
+      } catch {
+        // Ignore storage restrictions
+      }
+    },
+    [firebaseUser]
+  );
 
   const defaultPayout = payoutMethods.find((p) => p.isDefault) || payoutMethods[0] || null;
 
@@ -401,7 +532,11 @@ export function OrdersView({
       );
       setMyShipments([]);
     } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, isAdmin ? 'orders' : 'shipments');
+      if (isFirestoreOfflineError(error)) {
+        console.warn('Orders could not be refreshed while offline.');
+      } else {
+        handleFirestoreError(error, OperationType.LIST, isAdmin ? 'orders' : 'shipments');
+      }
     } finally {
       setLoadingOrders(false);
     }
@@ -410,6 +545,96 @@ export function OrdersView({
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  // Real-time live listener so buyers immediately see dispatch/tracking updates without refreshing
+  useEffect(() => {
+    if (!authReady || !firebaseUser || isAdmin) return undefined;
+    const myOrdersQ = query(
+      collection(db, 'orders'),
+      where('buyerId', '==', firebaseUser.uid),
+      limit(25)
+    );
+    const unsubscribe = onSnapshot(
+      myOrdersQ,
+      (snapshot) => {
+        const rows: OrderRecord[] = snapshot.docs.map((d) => ({
+          ...(d.data() as Omit<OrderRecord, 'id'>),
+          id: d.id,
+        }));
+        rows.sort(
+          (a, b) =>
+            (getTimestampSeconds(b.updatedAt) || getTimestampSeconds(b.createdAt)) -
+            (getTimestampSeconds(a.updatedAt) || getTimestampSeconds(a.createdAt))
+        );
+        setOrders(rows);
+        setLoadingOrders(false);
+      },
+      (error) => {
+        if (isFirestoreOfflineError(error)) {
+          console.warn('Live order updates paused while offline.');
+        } else {
+          handleFirestoreError(error, OperationType.LIST, 'orders');
+        }
+      }
+    );
+    return () => unsubscribe();
+  }, [authReady, firebaseUser, isAdmin]);
+
+  const handleCopyDispatchMessage = async (order: OrderRecord) => {
+    try {
+      await navigator.clipboard.writeText(buildBuyerDispatchMessage(order));
+      setCopiedDispatchOrderId(order.id);
+      window.setTimeout(() => {
+        setCopiedDispatchOrderId((prev) => (prev === order.id ? null : prev));
+      }, 2400);
+    } catch {
+      setSavedOrderError('Could not copy automatically. Use the Email Buyer button instead.');
+    }
+  };
+
+  const visibleBuyerOrders = useMemo(
+    () => (!isAdmin ? orders.filter((o) => !o.buyerHidden) : orders),
+    [orders, isAdmin]
+  );
+
+  const visibleBuyerShipments = useMemo(
+    () =>
+      !isAdmin
+        ? myShipments.filter(
+            (ship) =>
+              !hiddenShipmentIds.includes(ship.trackingNumber) &&
+              !orders.some((o) => o.id === ship.orderId)
+          )
+        : [],
+    [myShipments, hiddenShipmentIds, orders, isAdmin]
+  );
+
+  const newlyDispatchedOrders = useMemo(
+    () =>
+      !isAdmin
+        ? visibleBuyerOrders.filter(
+            (o) =>
+              (isOrderDispatchedStatus(o.status) || o.status === 'delivered') &&
+              seenDispatchMap[o.id] !== o.status
+          )
+        : [],
+    [visibleBuyerOrders, isAdmin, seenDispatchMap]
+  );
+
+  const dismissDispatchAlerts = () => {
+    const next: Record<string, string> = { ...seenDispatchMap };
+    for (const order of visibleBuyerOrders) {
+      if (isOrderDispatchedStatus(order.status) || order.status === 'delivered') {
+        next[order.id] = order.status;
+      }
+    }
+    setSeenDispatchMap(next);
+    try {
+      localStorage.setItem(SEEN_DISPATCH_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage restrictions
+    }
+  };
 
   const lookupShipment = useCallback(
     async (rawCode: string) => {
@@ -470,9 +695,9 @@ export function OrdersView({
     const stageLocation =
       targetStage === 'delivered'
         ? `${order.shippingCity}, ${order.shippingCountry}`
-        : targetStage === 'in_transit'
-          ? order.items[0]?.originHub || 'International Transit Hub'
-          : 'Zelora Order Desk';
+        : targetStage === 'in_transit' || targetStage === 'dispatched'
+          ? order.items[0]?.originHub || 'Brintol Order Desk'
+          : 'Brintol Order Desk';
     const stageNote =
       targetStage === 'delivered'
         ? `Marked as Delivered to ${order.shippingCity}, ${order.shippingCountry}.`
@@ -480,7 +705,7 @@ export function OrdersView({
           ? `Moved to In Transit via ${order.carrier}.`
           : targetStage === 'not_placed'
             ? 'Moved back to Not Placed queue.'
-            : `Set to Order Placed and queued for dispatch.`;
+            : `Packed and dispatched to ${order.shippingCity}, ${order.shippingCountry}.`;
 
     const newEvent: ShipmentEvent = {
       status: targetStage,
@@ -509,13 +734,14 @@ export function OrdersView({
       }
 
       await batch.commit();
-      setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? { ...o, status: targetStage } : o))
-      );
+      const nowStamp = { seconds: Math.floor(Date.now() / 1000) };
+      const updatedOrder: OrderRecord = { ...order, status: targetStage, updatedAt: nowStamp };
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updatedOrder : o)));
+      setLastUpdatedOrder(updatedOrder);
       setSavedBanner(
         order.trackingNumber === 'PENDING'
-          ? `Order ${order.id} moved to ${stageLabel} (no tracking number sent yet).`
-          : `Order ${order.id} updated to ${stageLabel}.`
+          ? `Order ${order.id} moved to ${stageLabel} (no tracking number sent yet). Notify the buyer below if ready.`
+          : `Order ${order.id} updated to ${stageLabel}. Notify the buyer below if ready.`
       );
       if (order.trackingNumber !== 'PENDING' && activeShipment?.trackingNumber === order.trackingNumber) {
         await lookupShipment(order.trackingNumber);
@@ -564,8 +790,12 @@ export function OrdersView({
         }
       }
       await batch.commit();
-      setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? { ...o, status: transition.next } : o))
+      const nowStamp = { seconds: Math.floor(Date.now() / 1000) };
+      const updatedOrder: OrderRecord = { ...order, status: transition.next, updatedAt: nowStamp };
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updatedOrder : o)));
+      setLastUpdatedOrder(updatedOrder);
+      setSavedBanner(
+        `Order ${order.id} updated to ${getOrderStatusLabel(transition.next)}. Notify the buyer below if ready.`
       );
       if (order.trackingNumber !== 'PENDING' && activeShipment?.trackingNumber === order.trackingNumber) {
         await lookupShipment(order.trackingNumber);
@@ -732,6 +962,331 @@ export function OrdersView({
       handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
     } finally {
       setSendingTracking(false);
+    }
+  };
+
+  const handleSubmitCancelRequest = async (order: OrderRecord) => {
+    if (!firebaseUser) return;
+    if (order.status !== 'not_placed' && order.status !== 'order_placed') {
+      setCancelFeedbackError('Cancel requests can only be sent before an order is dispatched.');
+      return;
+    }
+    setCancelFeedbackError(null);
+    setCancelFeedbackBanner(null);
+    const trimmedReason = draftCancelReason.trim().slice(0, 300);
+    setSubmittingCancelRequest(true);
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        cancelRequestStatus: 'pending',
+        cancelRequestReason: trimmedReason,
+        cancelRequestedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const nowStamp = { seconds: Math.floor(Date.now() / 1000) };
+      setOrders((prev) =>
+        prev.map((row) =>
+          row.id === order.id
+            ? {
+                ...row,
+                cancelRequestStatus: 'pending',
+                cancelRequestReason: trimmedReason,
+                cancelRequestedAt: nowStamp,
+                updatedAt: nowStamp,
+              }
+            : row
+        )
+      );
+      setCancelRequestOrderId(null);
+      setDraftCancelReason('');
+      setCancelFeedbackBanner(
+        `Cancel request sent for order ${order.id}. The store owner will review it shortly.`
+      );
+    } catch (error) {
+      setCancelFeedbackError('Could not send your cancel request. Please try again.');
+      handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+    } finally {
+      setSubmittingCancelRequest(false);
+    }
+  };
+
+  const handleResolveCancelRequest = async (
+    order: OrderRecord,
+    decision: 'approved' | 'declined'
+  ) => {
+    if (!firebaseUser || !isAdmin) return;
+    setSavedOrderError(null);
+    setDetailError(null);
+    setSavedBanner(null);
+    setResolvingCancelOrderId(order.id);
+    const resolverEmail = firebaseUser.email || 'ranawasif0039@gmail.com';
+    try {
+      const batch = writeBatch(db);
+      const orderRef = doc(db, 'orders', order.id);
+      batch.update(orderRef, {
+        ...(decision === 'approved' ? { status: 'cancelled' as OrderStatus } : {}),
+        cancelRequestStatus: decision,
+        cancelResolvedAt: serverTimestamp(),
+        cancelResolvedByEmail: resolverEmail,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (decision === 'approved' && order.trackingNumber !== 'PENDING') {
+        const shipRef = doc(db, 'shipments', order.trackingNumber);
+        const shipSnap = await getDoc(shipRef);
+        if (shipSnap.exists()) {
+          const existingShip = shipSnap.data() as ShipmentRecord;
+          const cancelEvent: ShipmentEvent = {
+            status: 'cancelled',
+            location: existingShip.originHub || 'Store Operations',
+            note: 'Order cancelled after approving buyer cancellation request.',
+            timestampIso: new Date().toISOString(),
+          };
+          const nextEvents = [...(existingShip.events || []), cancelEvent].slice(-15);
+          batch.update(shipRef, {
+            status: 'cancelled',
+            events: nextEvents,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      await batch.commit();
+      const nowStamp = { seconds: Math.floor(Date.now() / 1000) };
+      setOrders((prev) =>
+        prev.map((row) =>
+          row.id === order.id
+            ? {
+                ...row,
+                ...(decision === 'approved' ? { status: 'cancelled' as OrderStatus } : {}),
+                cancelRequestStatus: decision,
+                cancelResolvedAt: nowStamp,
+                cancelResolvedByEmail: resolverEmail,
+                updatedAt: nowStamp,
+              }
+            : row
+        )
+      );
+      setSavedBanner(
+        decision === 'approved'
+          ? `Cancel request approved. Order ${order.id} has been marked as cancelled.`
+          : `Cancel request declined for order ${order.id}. The order remains ${getOrderStatusLabel(order.status)}.`
+      );
+    } catch (error) {
+      const msg = 'Could not update the cancel request. Please try again.';
+      setSavedOrderError(msg);
+      setDetailError(msg);
+      handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+    } finally {
+      setResolvingCancelOrderId(null);
+    }
+  };
+
+  const handleBuyerRemoveOrder = async (order: OrderRecord) => {
+    if (!firebaseUser || isAdmin) return;
+    setCancelFeedbackError(null);
+    setCancelFeedbackBanner(null);
+    setRemovingOrderId(order.id);
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        buyerHidden: true,
+        updatedAt: serverTimestamp(),
+      });
+      setOrders((prev) =>
+        prev.map((row) => (row.id === order.id ? { ...row, buyerHidden: true } : row))
+      );
+      if (cancelRequestOrderId === order.id) {
+        setCancelRequestOrderId(null);
+        setDraftCancelReason('');
+      }
+      if (
+        activeShipment &&
+        (activeShipment.orderId === order.id ||
+          (order.trackingNumber !== 'PENDING' &&
+            activeShipment.trackingNumber === order.trackingNumber))
+      ) {
+        setActiveShipment(null);
+      }
+      setCancelFeedbackBanner(`Order #${order.id} removed from your history.`);
+    } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        setCancelFeedbackError('You appear to be offline. Please reconnect and try again.');
+      } else {
+        setCancelFeedbackError('Could not remove this order from your history. Please try again.');
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+      }
+    } finally {
+      setRemovingOrderId(null);
+    }
+  };
+
+  const handleBuyerRemoveShipment = (trackingNumber: string) => {
+    persistHiddenShipments([...hiddenShipmentIds, trackingNumber]);
+    if (activeShipment?.trackingNumber === trackingNumber) {
+      setActiveShipment(null);
+    }
+    setCancelFeedbackBanner(`Shipment ${trackingNumber} removed from your history.`);
+  };
+
+  const handleBuyerClearAllHistory = async () => {
+    if (!firebaseUser || isAdmin) return;
+    const targetOrders = visibleBuyerOrders;
+    const targetShipmentIds = myShipments.map((s) => s.trackingNumber);
+    if (targetOrders.length === 0 && visibleBuyerShipments.length === 0) return;
+
+    setCancelFeedbackError(null);
+    setCancelFeedbackBanner(null);
+    setClearingAllHistory(true);
+    try {
+      const CHUNK_SIZE = 300;
+      for (let i = 0; i < targetOrders.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const order of targetOrders.slice(i, i + CHUNK_SIZE)) {
+          batch.update(doc(db, 'orders', order.id), {
+            buyerHidden: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      const hiddenIdSet = new Set(targetOrders.map((o) => o.id));
+      setOrders((prev) =>
+        prev.map((row) => (hiddenIdSet.has(row.id) ? { ...row, buyerHidden: true } : row))
+      );
+      if (targetShipmentIds.length > 0) {
+        persistHiddenShipments([...hiddenShipmentIds, ...targetShipmentIds]);
+      }
+      setCancelRequestOrderId(null);
+      setDraftCancelReason('');
+      setActiveShipment(null);
+      setCancelFeedbackBanner('All order history cleared from your view.');
+    } catch (error) {
+      if (isFirestoreOfflineError(error)) {
+        setCancelFeedbackError('You appear to be offline. Please reconnect and try again.');
+      } else {
+        setCancelFeedbackError('Could not clear all order history. Please try again.');
+        handleFirestoreError(error, OperationType.UPDATE, 'orders');
+      }
+    } finally {
+      setClearingAllHistory(false);
+    }
+  };
+
+  const handleOwnerRemoveOrder = async (order: OrderRecord) => {
+    if (!firebaseUser || !isAdmin) return;
+    setSavedOrderError(null);
+    setDetailError(null);
+    setSavedBanner(null);
+    setRemovingOrderId(order.id);
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'orders', order.id));
+      if (order.trackingNumber && order.trackingNumber !== 'PENDING') {
+        batch.delete(doc(db, 'shipments', order.trackingNumber));
+      }
+      await batch.commit();
+      setOrders((prev) => prev.filter((row) => row.id !== order.id));
+      if (detailSelection?.kind === 'placed' && detailSelection.id === order.id) {
+        setDetailSelection(null);
+      }
+      if (
+        activeShipment &&
+        (activeShipment.orderId === order.id ||
+          (order.trackingNumber !== 'PENDING' &&
+            activeShipment.trackingNumber === order.trackingNumber))
+      ) {
+        setActiveShipment(null);
+      }
+      if (lastUpdatedOrder?.id === order.id) {
+        setLastUpdatedOrder(null);
+      }
+      setSavedBanner(`Order #${order.id} permanently removed.`);
+    } catch (error) {
+      const msg = isFirestoreOfflineError(error)
+        ? 'You appear to be offline. Please reconnect and try again.'
+        : 'Could not remove this order. Please try again.';
+      setSavedOrderError(msg);
+      setDetailError(msg);
+      if (!isFirestoreOfflineError(error)) {
+        handleFirestoreError(error, OperationType.DELETE, `orders/${order.id}`);
+      }
+    } finally {
+      setRemovingOrderId(null);
+    }
+  };
+
+  const handleOwnerClearAllOrders = async () => {
+    if (!firebaseUser || !isAdmin) return;
+    setSavedOrderError(null);
+    setDetailError(null);
+    setSavedBanner(null);
+    setClearingAllHistory(true);
+    try {
+      const userDocId = getUserDocId(firebaseUser);
+      const [allOrdersSnap, allSavedSnap, allShipmentsSnap] = await Promise.all([
+        getDocs(query(collection(db, 'orders'), limit(200))),
+        getDocs(query(collection(db, 'users', userDocId, 'savedOrders'), limit(200))),
+        getDocs(query(collection(db, 'shipments'), limit(200))),
+      ]);
+
+      const refsToDelete = new Map<string, ReturnType<typeof doc>>();
+      for (const d of allOrdersSnap.docs) {
+        const data = d.data() as Partial<OrderRecord>;
+        refsToDelete.set(`orders/${d.id}`, doc(db, 'orders', d.id));
+        if (data.trackingNumber && data.trackingNumber !== 'PENDING') {
+          refsToDelete.set(
+            `shipments/${data.trackingNumber}`,
+            doc(db, 'shipments', data.trackingNumber)
+          );
+        }
+      }
+      for (const o of orders) {
+        refsToDelete.set(`orders/${o.id}`, doc(db, 'orders', o.id));
+        if (o.trackingNumber && o.trackingNumber !== 'PENDING') {
+          refsToDelete.set(`shipments/${o.trackingNumber}`, doc(db, 'shipments', o.trackingNumber));
+        }
+      }
+      for (const d of allSavedSnap.docs) {
+        refsToDelete.set(
+          `users/${userDocId}/savedOrders/${d.id}`,
+          doc(db, 'users', userDocId, 'savedOrders', d.id)
+        );
+      }
+      for (const s of savedOrders) {
+        refsToDelete.set(
+          `users/${userDocId}/savedOrders/${s.id}`,
+          doc(db, 'users', userDocId, 'savedOrders', s.id)
+        );
+      }
+      for (const d of allShipmentsSnap.docs) {
+        refsToDelete.set(`shipments/${d.id}`, doc(db, 'shipments', d.id));
+      }
+
+      const refs = Array.from(refsToDelete.values());
+      const CHUNK_SIZE = 300;
+      for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        for (const ref of refs.slice(i, i + CHUNK_SIZE)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+
+      setOrders([]);
+      setSavedOrders([]);
+      setDetailSelection(null);
+      setActiveShipment(null);
+      setLastUpdatedOrder(null);
+      setSavedBanner('All order history permanently cleared.');
+    } catch (error) {
+      const msg = isFirestoreOfflineError(error)
+        ? 'You appear to be offline. Please reconnect and try again.'
+        : 'Could not clear all order history. Please try again.';
+      setSavedOrderError(msg);
+      if (!isFirestoreOfflineError(error)) {
+        handleFirestoreError(error, OperationType.DELETE, 'orders');
+      }
+    } finally {
+      setClearingAllHistory(false);
     }
   };
 
@@ -927,10 +1482,11 @@ export function OrdersView({
     }
 
     setPlacingSavedId(saved.id);
-    const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random()
-      .toString(36)
-      .slice(2, 6)
-      .toUpperCase()}`;
+    const existingOrderIds = new Set(orders.map((o) => o.id));
+    const orderId =
+      isElevenDigitOrderNumber(saved.id) && !existingOrderIds.has(saved.id)
+        ? saved.id
+        : generateOrderNumber(existingOrderIds);
     const trackingNumber = issueTrackingNow ? generateTrackingSuggestion() : 'PENDING';
     const shippingEstimate = estimateGlobalShippingUsdCents(
       shippingCountry,
@@ -1056,7 +1612,7 @@ export function OrdersView({
       setStatusFilter(
         effectiveStage === 'not_placed'
           ? 'not_placed'
-          : effectiveStage === 'order_placed'
+          : effectiveStage === 'dispatched'
             ? 'pending'
             : effectiveStage === 'in_transit'
               ? 'transit'
@@ -1110,8 +1666,9 @@ export function OrdersView({
       const matchesTab =
         statusFilter === 'all' ||
         (statusFilter === 'not_placed' && o.status === 'not_placed') ||
-        (statusFilter === 'pending' && o.status === 'order_placed') ||
-        (statusFilter === 'transit' && TRANSIT_STATUSES.includes(o.status)) ||
+        (statusFilter === 'pending' &&
+          (o.status === 'dispatched' || o.status === 'order_placed')) ||
+        (statusFilter === 'transit' && IN_TRANSIT_ONLY_STATUSES.includes(o.status)) ||
         (statusFilter === 'delivered' && o.status === 'delivered');
 
       const matchesSearch =
@@ -1141,17 +1698,22 @@ export function OrdersView({
   const totalNotPlacedCount = savedOrders.length + notPlacedIncomingCount;
 
   const awaitingDispatchCount = useMemo(
-    () => orders.filter((o) => o.status === 'order_placed').length,
+    () => orders.filter((o) => o.status === 'dispatched' || o.status === 'order_placed').length,
     [orders]
   );
 
   const inTransitCount = useMemo(
-    () => orders.filter((o) => TRANSIT_STATUSES.includes(o.status)).length,
+    () => orders.filter((o) => IN_TRANSIT_ONLY_STATUSES.includes(o.status)).length,
     [orders]
   );
 
   const deliveredCount = useMemo(
     () => orders.filter((o) => o.status === 'delivered').length,
+    [orders]
+  );
+
+  const pendingCancelCount = useMemo(
+    () => orders.filter((o) => o.cancelRequestStatus === 'pending').length,
     [orders]
   );
 
@@ -1256,7 +1818,7 @@ export function OrdersView({
               <p className="text-xs text-[#624B3B]">
                 Destination country:{' '}
                 <strong className="text-[#231108]">{saved.shippingCountry}</strong>. Open Order
-                Details or Edit Address before moving to Order Placed.
+                Details or Edit Address before moving to Dispatched.
               </p>
             )}
           </div>
@@ -1413,7 +1975,7 @@ export function OrdersView({
           <button
             type="button"
             disabled={placingSavedId === saved.id}
-            onClick={() => void handlePlaceSavedOrder(saved, isPrimaryOwner ? 'order_placed' : 'not_placed')}
+            onClick={() => void handlePlaceSavedOrder(saved, isPrimaryOwner ? 'dispatched' : 'not_placed')}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 min-h-[42px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 cursor-pointer"
           >
             <span>{placingSavedId === saved.id ? 'Placing Order...' : 'Place Order Now'}</span>
@@ -1437,7 +1999,7 @@ export function OrdersView({
           </h1>
           <p className="mt-2 text-sm text-[#624B3B] max-w-2xl">
             {isAdmin
-              ? 'Review stored unplaced orders and active worldwide deliveries, inspect order details, and move orders into Order Placed, In Transit, or Delivered.'
+              ? 'Review stored unplaced orders and active worldwide deliveries, inspect order details, and move orders into Dispatched, In Transit, or Delivered.'
               : 'Enter your parcel tracking number to follow customs and courier milestones, or pick one of your parcels below.'}
           </p>
         </div>
@@ -1580,21 +2142,92 @@ export function OrdersView({
         </div>
       ) : !isAdmin ? (
         <div className="space-y-6">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-[#231108]">Your Orders &amp; Tracking</h2>
               <p className="text-xs text-[#624B3B]">
                 Tracking numbers are issued by the store owner within 2–3 business days after order verification.
               </p>
             </div>
-            <span className="text-xs font-mono-data text-[#624B3B]">
-              {orders.length} {orders.length === 1 ? 'order' : 'orders'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-mono-data text-[#624B3B]">
+                {visibleBuyerOrders.length}{' '}
+                {visibleBuyerOrders.length === 1 ? 'order' : 'orders'}
+              </span>
+              {(visibleBuyerOrders.length > 0 || visibleBuyerShipments.length > 0) && (
+                <button
+                  type="button"
+                  disabled={clearingAllHistory}
+                  onClick={() => void handleBuyerClearAllHistory()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#9E2B25] hover:text-[#9E2B25] text-xs font-medium text-[#624B3B] rounded-xl disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{clearingAllHistory ? 'Clearing...' : 'Clear All History'}</span>
+                </button>
+              )}
+            </div>
           </div>
+
+          {cancelFeedbackBanner && (
+            <div className="p-3.5 bg-[#EDF5EE] border border-[#196432]/30 rounded-xl flex items-center justify-between gap-3 text-xs text-[#196432]">
+              <span>{cancelFeedbackBanner}</span>
+              <button
+                type="button"
+                onClick={() => setCancelFeedbackBanner(null)}
+                className="text-[#196432] hover:opacity-75 cursor-pointer"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {cancelFeedbackError && (
+            <div className="p-3.5 bg-[#FDF2EE] border border-[#9E2B25]/35 rounded-xl flex items-center justify-between gap-3 text-xs text-[#9E2B25]">
+              <span>{cancelFeedbackError}</span>
+              <button
+                type="button"
+                onClick={() => setCancelFeedbackError(null)}
+                className="text-[#9E2B25] hover:opacity-75 cursor-pointer"
+                aria-label="Dismiss error"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {newlyDispatchedOrders.length > 0 && (
+            <div className="p-4 bg-[#EDF5EE] border border-[#196432]/35 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#196432]">
+              <div className="flex items-start gap-2.5">
+                <Truck className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">
+                    {newlyDispatchedOrders.length === 1
+                      ? newlyDispatchedOrders[0].status === 'delivered'
+                        ? `Your order #${newlyDispatchedOrders[0].id} has been delivered!`
+                        : `Your order #${newlyDispatchedOrders[0].id} has been dispatched!`
+                      : `${newlyDispatchedOrders.length} of your orders have new dispatch/delivery updates!`}
+                  </p>
+                  <p className="text-[#196432]/85">
+                    {newlyDispatchedOrders
+                      .map((o) => `#${o.id} (${getOrderStatusLabel(o.status)})`)
+                      .join(' · ')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={dismissDispatchAlerts}
+                className="self-start sm:self-auto px-3 py-1.5 min-h-[34px] bg-white border border-[#196432]/35 rounded-lg text-xs font-semibold text-[#196432] hover:bg-[#E1F0E3] whitespace-nowrap cursor-pointer"
+              >
+                Mark as Read
+              </button>
+            </div>
+          )}
 
           {loadingOrders ? (
             <p className="text-sm text-[#624B3B]">Loading your orders...</p>
-          ) : orders.length === 0 && myShipments.length === 0 ? (
+          ) : visibleBuyerOrders.length === 0 && visibleBuyerShipments.length === 0 ? (
             <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-3xl p-10 text-center space-y-3">
               <Truck className="w-7 h-7 text-[#B85312] mx-auto" />
               <p className="text-base font-medium text-[#231108]">No orders or parcels yet.</p>
@@ -1613,7 +2246,7 @@ export function OrdersView({
             </div>
           ) : (
             <div className="space-y-4">
-              {orders.map((order) => {
+              {visibleBuyerOrders.map((order) => {
                 const isPendingTracking = order.trackingNumber === 'PENDING';
                 const elapsed = formatOrderElapsedDays(order.createdAt);
                 const isSelected =
@@ -1633,8 +2266,16 @@ export function OrdersView({
                             {order.id}
                           </span>
                           <span className="text-[#7A6252]">·</span>
-                          <span className="font-medium text-[#B85312]">
-                            {getOrderStatusLabel(order.status)}
+                          <span
+                            className={`font-medium ${
+                              isOrderDispatchedStatus(order.status) || order.status === 'delivered'
+                                ? 'text-[#196432] font-semibold'
+                                : 'text-[#B85312]'
+                            }`}
+                          >
+                            {isOrderDispatchedStatus(order.status)
+                              ? 'Dispatched'
+                              : getOrderStatusLabel(order.status)}
                           </span>
                           <span className="text-[#7A6252]">·</span>
                           <span className="text-[#624B3B]">{formatOrderDate(order.createdAt)}</span>
@@ -1661,21 +2302,117 @@ export function OrdersView({
                       </div>
                     </div>
 
-                    {isPendingTracking ? (
+                    {/* Visual 4-step progress tracker so buyers always see where their order is */}
+                    {order.status !== 'cancelled' && (
+                      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                        {(['Received', 'Preparing', 'Dispatched', 'Delivered'] as const).map(
+                          (stepLabel, idx) => {
+                            const progressIdx = getBuyerProgressIndex(order.status);
+                            const reached = progressIdx >= idx;
+                            const isCurrent = progressIdx === idx;
+                            return (
+                              <div key={stepLabel} className="space-y-1">
+                                <div
+                                  className={`h-1.5 rounded-full transition-colors ${
+                                    reached
+                                      ? progressIdx >= 2 && idx >= 2
+                                        ? 'bg-[#1F7A3E]'
+                                        : 'bg-[#B85312]'
+                                      : 'bg-[#EAE0D3]'
+                                  }`}
+                                />
+                                <p
+                                  className={`text-[10px] sm:text-[11px] leading-tight ${
+                                    isCurrent
+                                      ? 'font-bold text-[#231108]'
+                                      : reached
+                                        ? 'font-medium text-[#4A3527]'
+                                        : 'text-[#8E7664]'
+                                  }`}
+                                >
+                                  {stepLabel}
+                                </p>
+                              </div>
+                            );
+                          }
+                        )}
+                      </div>
+                    )}
+
+                    {/* Accurate status & dispatch notification banner */}
+                    {order.status === 'delivered' ? (
+                      <div className="p-4 bg-[#EDF5EE] border border-[#196432]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <CheckCircle2 className="w-4 h-4 text-[#196432] shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-semibold text-[#196432]">
+                              Order Delivered
+                            </p>
+                            <p className="text-xs text-[#4A3527]">
+                              Updated {formatOrderDate(order.updatedAt || order.createdAt)}
+                              {!isPendingTracking ? ` · Tracking ${order.trackingNumber}` : ''}.
+                            </p>
+                          </div>
+                        </div>
+                        {!isPendingTracking && (
+                          <button
+                            type="button"
+                            onClick={() => void lookupShipment(order.trackingNumber)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#1F7A3E] text-white text-xs font-semibold rounded-xl hover:bg-[#196432] shrink-0 cursor-pointer"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>{isSelected ? 'Tracking Active' : 'View Details'}</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : isOrderDispatchedStatus(order.status) ? (
+                      <div className="p-4 bg-[#EDF5EE] border border-[#196432]/35 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <Truck className="w-4 h-4 text-[#196432] shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-semibold text-[#196432]">
+                              Your order has been dispatched · {getOrderStatusLabel(order.status)}
+                            </p>
+                            <p className="text-xs text-[#4A3527]">
+                              Updated {formatOrderDate(order.updatedAt || order.trackingSentAt || order.createdAt)} ·{' '}
+                              {isPendingTracking
+                                ? `${order.carrier} — tracking number will appear here once issued.`
+                                : `Tracking: ${order.trackingNumber} (${order.carrier})`}
+                            </p>
+                          </div>
+                        </div>
+                        {!isPendingTracking ? (
+                          <button
+                            type="button"
+                            onClick={() => void lookupShipment(order.trackingNumber)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#1F7A3E] text-white text-xs font-semibold rounded-xl hover:bg-[#196432] shrink-0 cursor-pointer"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>{isSelected ? 'Tracking Active' : 'Track Parcel'}</span>
+                          </button>
+                        ) : (
+                          <span className="font-mono-data text-[11px] font-semibold text-[#196432] whitespace-nowrap shrink-0">
+                            On the Way
+                          </span>
+                        )}
+                      </div>
+                    ) : isPendingTracking ? (
                       <div className="p-4 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5">
                           <Clock className="w-4 h-4 text-[#B85312] shrink-0 mt-0.5" />
                           <div className="space-y-0.5">
                             <p className="text-xs font-semibold text-[#231108]">
-                              Tracking Pending · Issued within 2–3 business days
+                              {order.status === 'order_placed'
+                                ? 'Order Confirmed · Preparing for Dispatch'
+                                : 'Order Received · Waiting for Store Review'}
                             </p>
                             <p className="text-xs text-[#624B3B]">
-                              {elapsed.label}. Only the store owner can issue and send your courier tracking number.
+                              {elapsed.label}. You will see a dispatch banner right here as soon as your order leaves our hands.
                             </p>
                           </div>
                         </div>
                         <span className="font-mono-data text-[11px] text-[#B85312] whitespace-nowrap shrink-0">
-                          Awaiting Dispatch
+                          {order.status === 'order_placed' ? 'Preparing' : 'Pending Review'}
                         </span>
                       </div>
                     ) : (
@@ -1704,47 +2441,212 @@ export function OrdersView({
                         </button>
                       </div>
                     )}
+
+                    {/* Cancel request status, pre-dispatch request controls, or Dispatched badge */}
+                    {order.status === 'cancelled' ? (
+                      <div className="pt-3 border-t border-[#DFD3C3] flex items-center gap-2 text-xs text-[#9E2B25]">
+                        <XCircle className="w-4 h-4 shrink-0" />
+                        <span>
+                          Order cancelled
+                          {order.cancelResolvedAt
+                            ? ` on ${formatOrderDate(order.cancelResolvedAt)}`
+                            : ''}
+                          .
+                        </span>
+                      </div>
+                    ) : isOrderDispatchedStatus(order.status) ? (
+                      <div className="pt-3 border-t border-[#DFD3C3] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <p className="text-[#4A3527]">
+                          This order has been dispatched — cancellation requests are closed.
+                        </p>
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#EDF5EE] border border-[#196432]/30 text-[#196432] font-semibold rounded-xl whitespace-nowrap">
+                          <Truck className="w-3.5 h-3.5" />
+                          <span>Dispatched</span>
+                        </span>
+                      </div>
+                    ) : (
+                      (() => {
+                        const canRequestCancel =
+                          order.status === 'not_placed' || order.status === 'order_placed';
+                        const isComposingCancel = cancelRequestOrderId === order.id;
+                        if (
+                          !canRequestCancel &&
+                          order.cancelRequestStatus !== 'pending' &&
+                          order.cancelRequestStatus !== 'declined'
+                        ) {
+                          return null;
+                        }
+                        return (
+                          <div className="pt-3 border-t border-[#DFD3C3] space-y-3">
+                            {order.cancelRequestStatus === 'pending' ? (
+                              <div className="p-3.5 bg-[#FBF2E4] border border-[#B85312]/35 rounded-xl space-y-1">
+                                <p className="text-xs font-semibold text-[#B85312] flex items-center gap-1.5">
+                                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    Cancel request sent — waiting for store owner review
+                                  </span>
+                                </p>
+                                {order.cancelRequestReason ? (
+                                  <p className="text-xs text-[#624B3B]">
+                                    Reason: {order.cancelRequestReason}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <>
+                                {order.cancelRequestStatus === 'declined' && (
+                                  <p className="text-xs text-[#624B3B]">
+                                    Your previous cancel request was declined by the store owner.
+                                  </p>
+                                )}
+
+                                {canRequestCancel && !isComposingCancel && (
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-[11px] text-[#624B3B]">
+                                      Changed your mind? You can request cancellation before this order is dispatched.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCancelFeedbackError(null);
+                                        setCancelFeedbackBanner(null);
+                                        setCancelRequestOrderId(order.id);
+                                        setDraftCancelReason('');
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#9E2B25] text-xs font-medium text-[#9E2B25] rounded-xl whitespace-nowrap cursor-pointer"
+                                    >
+                                      <XCircle className="w-3.5 h-3.5" />
+                                      <span>Request Cancellation</span>
+                                    </button>
+                                  </div>
+                                )}
+
+                                {canRequestCancel && isComposingCancel && (
+                                  <div className="p-4 bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-xs font-semibold text-[#231108]">
+                                        Request Order Cancellation
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCancelRequestOrderId(null);
+                                          setDraftCancelReason('');
+                                        }}
+                                        className="text-xs text-[#624B3B] hover:text-[#231108] cursor-pointer"
+                                      >
+                                        Close
+                                      </button>
+                                    </div>
+                                    <div>
+                                      <label className="block text-[11px] text-[#624B3B] mb-1">
+                                        Reason (optional)
+                                      </label>
+                                      <textarea
+                                        value={draftCancelReason}
+                                        onChange={(e) => setDraftCancelReason(e.target.value)}
+                                        maxLength={300}
+                                        rows={2}
+                                        placeholder="Let the store owner know why you want to cancel..."
+                                        className="w-full px-3 py-2 text-xs text-[#231108] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
+                                      />
+                                      <p className="mt-1 text-[10px] text-[#7A6252] text-right">
+                                        {draftCancelReason.length}/300
+                                      </p>
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCancelRequestOrderId(null);
+                                          setDraftCancelReason('');
+                                        }}
+                                        className="px-3.5 py-2 min-h-[38px] text-xs font-medium text-[#624B3B] hover:text-[#231108] cursor-pointer"
+                                      >
+                                        Keep Order
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={submittingCancelRequest}
+                                        onClick={() => void handleSubmitCancelRequest(order)}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] bg-[#9E2B25] text-white text-xs font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                      >
+                                        <Send className="w-3.5 h-3.5" />
+                                        <span>
+                                          {submittingCancelRequest
+                                            ? 'Sending...'
+                                            : 'Send Cancel Request'}
+                                        </span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()
+                    )}
+                    <div className="pt-3 border-t border-[#DFD3C3] flex items-center justify-end">
+                      <button
+                        type="button"
+                        disabled={removingOrderId === order.id || clearingAllHistory}
+                        onClick={() => void handleBuyerRemoveOrder(order)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#9E2B25] hover:text-[#9E2B25] text-xs font-medium text-[#624B3B] rounded-xl disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{removingOrderId === order.id ? 'Removing...' : 'Remove'}</span>
+                      </button>
+                    </div>
                   </div>
                 );
               })}
 
-              {myShipments
-                .filter((ship) => !orders.some((o) => o.id === ship.orderId))
-                .map((ship) => {
-                  const isSelected = activeShipment?.trackingNumber === ship.trackingNumber;
-                  return (
-                    <div
-                      key={ship.trackingNumber}
-                      className={`bg-[#FFFDF9] border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
-                        isSelected ? 'border-[#B85312]' : 'border-[#DFD3C3]'
-                      }`}
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-mono-data font-semibold text-[#231108]">
-                            {ship.trackingNumber}
-                          </span>
-                          <span className="text-[#7A6252]">·</span>
-                          <span className="font-medium text-[#B85312]">
-                            {getOrderStatusLabel(ship.status)}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#624B3B]">
-                          {ship.carrier} · {ship.originHub} → {ship.destinationRegion}
-                        </p>
-                        <p className="text-[11px] text-[#7A6252]">ETA {ship.estimatedDelivery}</p>
+              {visibleBuyerShipments.map((ship) => {
+                const isSelected = activeShipment?.trackingNumber === ship.trackingNumber;
+                return (
+                  <div
+                    key={ship.trackingNumber}
+                    className={`bg-[#FFFDF9] border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                      isSelected ? 'border-[#B85312]' : 'border-[#DFD3C3]'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-mono-data font-semibold text-[#231108]">
+                          {ship.trackingNumber}
+                        </span>
+                        <span className="text-[#7A6252]">·</span>
+                        <span className="font-medium text-[#B85312]">
+                          {getOrderStatusLabel(ship.status)}
+                        </span>
                       </div>
+                      <p className="text-xs text-[#624B3B]">
+                        {ship.carrier} · {ship.originHub} → {ship.destinationRegion}
+                      </p>
+                      <p className="text-[11px] text-[#7A6252]">ETA {ship.estimatedDelivery}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => void lookupShipment(ship.trackingNumber)}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] shrink-0 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] cursor-pointer"
                       >
                         <Truck className="w-3.5 h-3.5" />
                         <span>{isSelected ? 'Tracking Active' : 'Track Parcel'}</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBuyerRemoveShipment(ship.trackingNumber)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#9E2B25] hover:text-[#9E2B25] text-xs font-medium text-[#624B3B] rounded-xl cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
                     </div>
-                  );
-                })}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1820,7 +2722,7 @@ export function OrdersView({
               onClick={() => setStatusFilter('pending')}
               className="p-5 text-left hover:bg-[#EDE3D4] transition-colors cursor-pointer"
             >
-              <p className="text-xs text-[#624B3B]">Order Placed</p>
+              <p className="text-xs text-[#624B3B]">Dispatched</p>
               <p className="mt-1 text-2xl font-semibold text-[#231108] font-mono-data tabular-nums">
                 {awaitingDispatchCount}
               </p>
@@ -1853,6 +2755,25 @@ export function OrdersView({
             </div>
           </div>
 
+          {pendingCancelCount > 0 && (
+            <div className="p-4 bg-[#FDF2EE] border border-[#9E2B25]/35 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#9E2B25]">
+              <div className="flex items-center gap-2 font-medium">
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {pendingCancelCount} order cancel{' '}
+                  {pendingCancelCount === 1 ? 'request is' : 'requests are'} awaiting your review.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className="text-xs font-semibold underline self-start sm:self-auto cursor-pointer"
+              >
+                Show All Orders
+              </button>
+            </div>
+          )}
+
           {/* Unified Order Categories & Search Toolbar */}
           <div className="space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1861,7 +2782,7 @@ export function OrdersView({
                   [
                     ['all', `All Orders (${orders.length + savedOrders.length})`],
                     ['not_placed', `Not Placed (${totalNotPlacedCount})`],
-                    ['pending', `Order Placed (${awaitingDispatchCount})`],
+                    ['pending', `Dispatched (${awaitingDispatchCount})`],
                     ['transit', `In Transit (${inTransitCount})`],
                     ['delivered', `Delivered (${deliveredCount})`],
                   ] as [OrderCategoryFilter, string][]
@@ -1881,19 +2802,32 @@ export function OrdersView({
                 ))}
               </div>
 
-              <div className="relative w-full lg:w-72">
-                <Search className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    isAdmin
-                      ? 'Filter by buyer, location, item...'
-                      : 'Filter by order ID, tracking code, or item...'
-                  }
-                  className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
-                />
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-[#624B3B] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      isAdmin
+                        ? 'Filter by buyer, location, item...'
+                        : 'Filter by order ID, tracking code, or item...'
+                    }
+                    className="w-full pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#231108] placeholder:text-[#8E7664] bg-[#FFFDF9] border border-[#D4C5B2] rounded-xl focus:outline-none focus:border-[#B85312]"
+                  />
+                </div>
+                {isAdmin && (orders.length > 0 || savedOrders.length > 0) && (
+                  <button
+                    type="button"
+                    disabled={clearingAllHistory}
+                    onClick={() => void handleOwnerClearAllOrders()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[42px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#9E2B25] hover:text-[#9E2B25] text-xs font-medium text-[#624B3B] rounded-xl disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{clearingAllHistory ? 'Clearing...' : 'Clear All History'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1933,15 +2867,45 @@ export function OrdersView({
           </div>
 
           {savedBanner && (
-            <div className="p-3.5 bg-[#FFFDF9] border border-[#B85312]/45 rounded-xl text-xs text-[#B85312] font-medium flex items-center justify-between gap-3">
+            <div className="p-3.5 bg-[#FFFDF9] border border-[#B85312]/45 rounded-xl text-xs text-[#B85312] font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span>{savedBanner}</span>
-              <button
-                type="button"
-                onClick={() => setSavedBanner(null)}
-                className="text-[#624B3B] hover:text-[#231108] cursor-pointer"
-              >
-                Dismiss
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {lastUpdatedOrder &&
+                  (isOrderDispatchedStatus(lastUpdatedOrder.status) ||
+                    lastUpdatedOrder.status === 'delivered') && (
+                    <>
+                      <a
+                        href={buildBuyerDispatchMailto(lastUpdatedOrder)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-[#B85312] text-white rounded-lg text-xs font-semibold hover:bg-[#A0460E] cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Email Buyer</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyDispatchMessage(lastUpdatedOrder)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-[#F5EFE6] border border-[#D4C5B2] text-[#231108] rounded-lg text-xs font-semibold hover:border-[#B85312] cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>
+                          {copiedDispatchOrderId === lastUpdatedOrder.id
+                            ? 'Copied!'
+                            : 'Copy Update'}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSavedBanner(null);
+                    setLastUpdatedOrder(null);
+                  }}
+                  className="text-[#624B3B] hover:text-[#231108] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
             </div>
           )}
 
@@ -1967,7 +2931,7 @@ export function OrdersView({
                         </h2>
                         <p className="text-xs text-[#624B3B]">
                           New incoming orders and stored orders wait here until you move them to
-                          Order Placed or In Transit (no tracking number required).
+                          Dispatched or In Transit (no tracking number required).
                         </p>
                       </div>
                       <span className="text-xs font-mono-data text-[#624B3B]">
@@ -1983,7 +2947,7 @@ export function OrdersView({
                         </p>
                         <p className="text-sm text-[#624B3B] max-w-md mx-auto">
                           New customer orders automatically arrive here in Not Placed until you move
-                          them to Order Placed or In Transit.
+                          them to Dispatched or In Transit.
                         </p>
                       </div>
                     ) : (
@@ -2156,6 +3120,78 @@ export function OrdersView({
                                 </div>
                               </div>
 
+                              {order.cancelRequestStatus === 'pending' && (
+                                <div className="p-4 bg-[#FDF2EE] border border-[#9E2B25]/35 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                                  <div className="space-y-1">
+                                    <p className="text-xs font-semibold text-[#9E2B25] flex items-center gap-1.5">
+                                      <XCircle className="w-4 h-4 shrink-0" />
+                                      <span>Cancel Request Pending</span>
+                                      {order.cancelRequestedAt ? (
+                                        <span className="font-normal text-[#624B3B]">
+                                          · {formatOrderDate(order.cancelRequestedAt)}
+                                        </span>
+                                      ) : null}
+                                    </p>
+                                    <p className="text-xs text-[#231108]">
+                                      {order.cancelRequestReason
+                                        ? `Buyer reason: "${order.cancelRequestReason}"`
+                                        : 'No reason provided by the buyer.'}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={resolvingCancelOrderId === order.id}
+                                      onClick={() =>
+                                        void handleResolveCancelRequest(order, 'approved')
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#9E2B25] text-white text-xs font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>
+                                        {resolvingCancelOrderId === order.id
+                                          ? 'Updating...'
+                                          : 'Approve & Cancel Order'}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={resolvingCancelOrderId === order.id}
+                                      onClick={() =>
+                                        void handleResolveCancelRequest(order, 'declined')
+                                      }
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#231108] text-xs font-medium text-[#231108] rounded-xl disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                      <span>Decline Request</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {order.cancelRequestStatus === 'approved' && (
+                                <p className="text-xs text-[#9E2B25] flex items-center gap-1.5">
+                                  <XCircle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    Cancel request approved
+                                    {order.cancelResolvedAt
+                                      ? ` on ${formatOrderDate(order.cancelResolvedAt)}`
+                                      : ''}
+                                    .
+                                  </span>
+                                </p>
+                              )}
+
+                              {order.cancelRequestStatus === 'declined' && (
+                                <p className="text-xs text-[#624B3B]">
+                                  Cancel request declined
+                                  {order.cancelResolvedAt
+                                    ? ` on ${formatOrderDate(order.cancelResolvedAt)}`
+                                    : ''}
+                                  .
+                                </p>
+                              )}
+
                               {isPrimaryOwner && isComposingTracking && (
                                 <div className="p-4 sm:p-5 bg-[#F5EFE6] border border-[#B85312]/40 rounded-2xl space-y-3">
                                   <div className="flex items-center justify-between gap-2">
@@ -2260,6 +3296,20 @@ export function OrdersView({
                                     <span>Order Details</span>
                                   </button>
 
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      disabled={removingOrderId === order.id || clearingAllHistory}
+                                      onClick={() => void handleOwnerRemoveOrder(order)}
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#9E2B25] hover:text-[#9E2B25] text-xs font-medium text-[#624B3B] rounded-xl disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>
+                                        {removingOrderId === order.id ? 'Removing...' : 'Remove'}
+                                      </span>
+                                    </button>
+                                  )}
+
                                   {!isPendingTracking && (
                                     <button
                                       type="button"
@@ -2278,13 +3328,13 @@ export function OrdersView({
                                       <button
                                         type="button"
                                         disabled={advancingOrderId === order.id}
-                                        onClick={() => void handleSetOrderStage(order, 'order_placed')}
+                                        onClick={() => void handleSetOrderStage(order, 'dispatched')}
                                         className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                                       >
                                         <span>
                                           {advancingOrderId === order.id
                                             ? 'Updating...'
-                                            : 'Move to Order Placed'}
+                                            : 'Move to Dispatched'}
                                         </span>
                                         <ArrowRight className="w-3.5 h-3.5" />
                                       </button>
@@ -2304,13 +3354,13 @@ export function OrdersView({
                                     <button
                                       type="button"
                                       disabled={advancingOrderId === order.id}
-                                      onClick={() => void handleSetOrderStage(order, 'in_transit')}
+                                      onClick={() => void handleSetOrderStage(order, 'dispatched')}
                                       className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#B85312] text-white text-xs font-semibold rounded-xl hover:bg-[#A0460E] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                                     >
                                       <span>
                                         {advancingOrderId === order.id
                                           ? 'Updating...'
-                                          : 'Move to In Transit'}
+                                          : 'Mark Dispatched'}
                                       </span>
                                       <Truck className="w-3.5 h-3.5" />
                                     </button>
@@ -2333,6 +3383,32 @@ export function OrdersView({
                                         </span>
                                         <ArrowRight className="w-3.5 h-3.5" />
                                       </button>
+                                    )}
+
+                                  {isAdmin &&
+                                    (isOrderDispatchedStatus(order.status) ||
+                                      order.status === 'delivered') && (
+                                      <>
+                                        <a
+                                          href={buildBuyerDispatchMailto(order)}
+                                          className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-[#EDF5EE] border border-[#196432]/35 text-[#196432] hover:bg-[#E1F0E3] text-xs font-semibold rounded-xl whitespace-nowrap cursor-pointer"
+                                        >
+                                          <Mail className="w-3.5 h-3.5" />
+                                          <span>Email Buyer</span>
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleCopyDispatchMessage(order)}
+                                          className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-[#F5EFE6] border border-[#D4C5B2] text-[#231108] hover:border-[#B85312] text-xs font-medium rounded-xl whitespace-nowrap cursor-pointer"
+                                        >
+                                          <Copy className="w-3.5 h-3.5" />
+                                          <span>
+                                            {copiedDispatchOrderId === order.id
+                                              ? 'Copied!'
+                                              : 'Copy Update'}
+                                          </span>
+                                        </button>
+                                      </>
                                     )}
 
                                   {isPrimaryOwner && (
@@ -2435,7 +3511,7 @@ export function OrdersView({
                       <p className="text-xs text-[#624B3B] mt-0.5">
                         {isAdmin
                           ? 'Choose which stage to add this order to right now.'
-                          : 'Confirm delivery details and place this order into Order Placed.'}
+                          : 'Confirm delivery details and move this order into Dispatched.'}
                       </p>
                     </div>
                   </div>
@@ -2451,7 +3527,7 @@ export function OrdersView({
                           disabled={placingSavedId === detailSavedOrder.id}
                           onClick={() => void handlePlaceSavedOrder(detailSavedOrder, stage.key)}
                           className={`p-3.5 min-h-[54px] text-left rounded-xl border transition-all cursor-pointer disabled:opacity-50 ${
-                            stage.key === 'order_placed'
+                            stage.key === 'dispatched'
                               ? 'bg-[#B85312] text-white border-[#B85312] hover:bg-[#A0460E]'
                               : 'bg-[#FFFDF9] text-[#231108] border-[#D4C5B2] hover:border-[#B85312]'
                           }`}
@@ -2466,7 +3542,7 @@ export function OrdersView({
                           </span>
                           <span
                             className={`mt-1 block text-[11px] leading-snug ${
-                              stage.key === 'order_placed' ? 'text-white/90' : 'text-[#624B3B]'
+                              stage.key === 'dispatched' ? 'text-white/90' : 'text-[#624B3B]'
                             }`}
                           >
                             {stage.description}
@@ -2716,14 +3792,27 @@ export function OrdersView({
                         {detailPlacedOrder.carrier}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setDetailSelection(null)}
-                      aria-label="Close Order Details"
-                      className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl text-[#624B3B] hover:text-[#231108] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={removingOrderId === detailPlacedOrder.id || clearingAllHistory}
+                        onClick={() => void handleOwnerRemoveOrder(detailPlacedOrder)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] bg-[#F5EFE6] border border-[#DFD3C3] hover:border-[#9E2B25] hover:text-[#9E2B25] rounded-xl text-xs font-medium text-[#624B3B] disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>
+                          {removingOrderId === detailPlacedOrder.id ? 'Removing...' : 'Remove'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailSelection(null)}
+                        aria-label="Close Order Details"
+                        className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center bg-[#F5EFE6] border border-[#DFD3C3] rounded-xl text-[#624B3B] hover:text-[#231108] cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {detailError && (
@@ -2855,6 +3944,77 @@ export function OrdersView({
                     </div>
                   )}
 
+                  {/* Buyer Cancel Request Review (Admin / Store Owner) */}
+                  {isAdmin && detailPlacedOrder.cancelRequestStatus === 'pending' && (
+                    <div className="p-5 bg-[#FDF2EE] border border-[#9E2B25]/35 rounded-2xl space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs uppercase tracking-[0.12em] text-[#9E2B25] font-semibold flex items-center gap-1.5">
+                          <XCircle className="w-4 h-4 shrink-0" />
+                          <span>Buyer Cancel Request Pending</span>
+                        </p>
+                        <p className="text-xs text-[#231108]">
+                          {detailPlacedOrder.cancelRequestReason
+                            ? `Reason: "${detailPlacedOrder.cancelRequestReason}"`
+                            : 'No reason provided by the buyer.'}
+                        </p>
+                        {detailPlacedOrder.cancelRequestedAt ? (
+                          <p className="text-[11px] text-[#624B3B]">
+                            Requested {formatOrderDate(detailPlacedOrder.cancelRequestedAt)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={resolvingCancelOrderId === detailPlacedOrder.id}
+                          onClick={() =>
+                            void handleResolveCancelRequest(detailPlacedOrder, 'approved')
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#9E2B25] text-white text-xs font-semibold rounded-xl hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>
+                            {resolvingCancelOrderId === detailPlacedOrder.id
+                              ? 'Updating...'
+                              : 'Approve & Cancel Order'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resolvingCancelOrderId === detailPlacedOrder.id}
+                          onClick={() =>
+                            void handleResolveCancelRequest(detailPlacedOrder, 'declined')
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#231108] text-xs font-medium text-[#231108] rounded-xl disabled:opacity-50 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>Decline Request</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {isAdmin &&
+                    (detailPlacedOrder.cancelRequestStatus === 'approved' ||
+                      detailPlacedOrder.cancelRequestStatus === 'declined') && (
+                      <div
+                        className={`p-4 rounded-2xl border text-xs ${
+                          detailPlacedOrder.cancelRequestStatus === 'approved'
+                            ? 'bg-[#FDF2EE] border-[#9E2B25]/30 text-[#9E2B25]'
+                            : 'bg-[#F5EFE6] border-[#DFD3C3] text-[#624B3B]'
+                        }`}
+                      >
+                        Cancel request {detailPlacedOrder.cancelRequestStatus}
+                        {detailPlacedOrder.cancelResolvedAt
+                          ? ` on ${formatOrderDate(detailPlacedOrder.cancelResolvedAt)}`
+                          : ''}
+                        {detailPlacedOrder.cancelResolvedByEmail
+                          ? ` by ${detailPlacedOrder.cancelResolvedByEmail}`
+                          : ''}
+                        .
+                      </div>
+                    )}
+
                   {/* Assign / Move Order Stage Controls */}
                   {isAdmin && (
                     <div className="p-5 bg-[#F5EFE6] border border-[#B85312]/35 rounded-2xl space-y-3">
@@ -2864,7 +4024,7 @@ export function OrdersView({
                             Add / Move Order Stage
                           </p>
                           <p className="text-xs text-[#624B3B] mt-0.5">
-                            Move this order to Not Placed, Order Placed, In Transit, or Delivered anytime — even without sending a tracking number.
+                            Move this order to Not Placed, Dispatched, In Transit, or Delivered anytime — even without sending a tracking number.
                           </p>
                         </div>
                         <span className="text-xs font-mono-data text-[#231108]">
@@ -2878,8 +4038,8 @@ export function OrdersView({
                           const isCurrent =
                             (stage.key === 'not_placed' &&
                               detailPlacedOrder.status === 'not_placed') ||
-                            (stage.key === 'order_placed' &&
-                              detailPlacedOrder.status === 'order_placed') ||
+                            (stage.key === 'dispatched' &&
+                              detailPlacedOrder.status === 'dispatched') ||
                             (stage.key === 'in_transit' &&
                               detailPlacedOrder.status === 'in_transit') ||
                             (stage.key === 'delivered' &&
@@ -2928,6 +4088,36 @@ export function OrdersView({
                           );
                         })}
                       </div>
+
+                      {(isOrderDispatchedStatus(detailPlacedOrder.status) ||
+                        detailPlacedOrder.status === 'delivered') && (
+                        <div className="pt-3 border-t border-[#DFD3C3] flex flex-wrap items-center justify-between gap-2.5">
+                          <p className="text-xs text-[#4A3527]">
+                            The buyer sees this status live on their Orders page. You can also send a direct update:
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={buildBuyerDispatchMailto(detailPlacedOrder)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#1F7A3E] text-white text-xs font-semibold rounded-xl hover:bg-[#196432] cursor-pointer"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                              <span>Email Buyer</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyDispatchMessage(detailPlacedOrder)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] bg-[#FFFDF9] border border-[#D4C5B2] hover:border-[#B85312] text-[#231108] text-xs font-semibold rounded-xl cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>
+                                {copiedDispatchOrderId === detailPlacedOrder.id
+                                  ? 'Copied!'
+                                  : 'Copy Update'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 

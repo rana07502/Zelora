@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   BarChart3,
+  ChevronDown,
   Globe,
   MessageSquare,
   MessagesSquare,
@@ -22,10 +23,16 @@ import { MessagesView } from './components/MessagesView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OrdersView } from './components/OrdersView';
 import { OverviewView } from './components/OverviewView';
+import { PrivacyNotice } from './components/PrivacyNotice';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductVisual } from './components/ProductVisual';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SignInModal } from './components/SignInModal';
+import {
+  STORE_FAQS,
+  StorePoliciesView,
+  type PolicySection,
+} from './components/StorePoliciesView';
 import { VendorHubView } from './components/VendorHubView';
 import {
   CURRENCIES,
@@ -49,6 +56,7 @@ type ActiveView =
   | 'vendor'
   | 'messages'
   | 'feedback'
+  | 'policies'
   | 'account';
 
 const CATEGORY_TABS: ('All' | ProductCategory)[] = [
@@ -123,6 +131,8 @@ function MarketplaceShell() {
   const [trackingLookupCode, setTrackingLookupCode] = useState('');
   const [ordersTab, setOrdersTab] = useState<'placed' | 'saved'>('placed');
   const [chatLaunchTarget, setChatLaunchTarget] = useState<ChatLaunchTarget | null>(null);
+  const [policySection, setPolicySection] = useState<PolicySection>('about');
+  const [openHomeFaq, setOpenHomeFaq] = useState<number | null>(0);
 
   // Sign-in / verification prompt (only triggered when buying or opening account-protected views)
   const [signInOpen, setSignInOpen] = useState(false);
@@ -245,9 +255,31 @@ function MarketplaceShell() {
     }
   }, [pendingAfterAuth]);
 
+  const openPolicy = useCallback((section: PolicySection) => {
+    setPolicySection(section);
+    setActiveView('policies');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const clearLocalBrowserData = useCallback(() => {
+    setCartItems([]);
+    setViewedProductIds([]);
+    setCurrency('USD');
+    setDestinationCountry('United States');
+    try {
+      localStorage.removeItem('meridian_cart');
+      localStorage.removeItem('meridian_viewed');
+      localStorage.removeItem('meridian_currency');
+      localStorage.removeItem('meridian_country');
+      localStorage.removeItem('brintol_privacy_notice_ack');
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
   const navigateTo = useCallback(
     (view: ActiveView) => {
-      if (view === 'shop' || view === 'account') {
+      if (view === 'shop' || view === 'account' || view === 'policies') {
         setActiveView(view);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -324,6 +356,7 @@ function MarketplaceShell() {
         ['orders', 'Track Order'],
         ['messages', 'Messages'],
         ['feedback', 'Feedback'],
+        ['policies', 'Help'],
       ];
 
   const mobileNavItems = isAdmin
@@ -348,13 +381,18 @@ function MarketplaceShell() {
       {/* Top Bar — Deep Espresso Brown matching reference video */}
       <header className="sticky top-0 z-40 bg-[#4A2310] border-b border-[#341608]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-6">
-          {/* Zone 1: Brand Wordmark */}
+          {/* Zone 1: Brand Logo & Wordmark */}
           <button
             type="button"
             onClick={() => navigateTo('shop')}
-            className="text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B] rounded px-1"
+            className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C79B] rounded px-1"
           >
-            Zelora
+            <img
+              src="/assets/aistudio/Gemini_Generated_Image_b653f804e8da110d_b3b4c31f.jpeg"
+              alt="Brintol logo"
+              className="w-9 h-9 rounded-md object-cover border border-[#E8C79B]/45 shrink-0"
+            />
+            <span>Brintol</span>
           </button>
 
           {/* Zone 2: Clean single-line links (Desktop) */}
@@ -453,7 +491,7 @@ function MarketplaceShell() {
                       Quality goods made to last
                     </h1>
                     <p className="mt-5 text-base sm:text-lg text-[#F0E1CE] leading-relaxed max-w-lg">
-                      Curated products and everyday essentials from Zelora. Browse freely and sign in only when you are ready to buy.
+                      Curated products and everyday essentials from Brintol. Browse freely and sign in only when you are ready to buy.
                     </p>
 
                     <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -477,6 +515,48 @@ function MarketplaceShell() {
                       </motion.a>
                     </div>
                   </motion.div>
+                </div>
+              </section>
+
+              {/* Store Service Highlights — Unboxed Hairline Strip */}
+              <section
+                aria-label="Store highlights"
+                className="bg-[#FFFDF9] border-b border-[#DFD3C3] px-5 sm:px-8 lg:px-10"
+              >
+                <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EAE0D3]">
+                  <div className="py-5 sm:px-5 first:sm:pl-0">
+                    <p className="text-xs font-bold text-[#231108]">11-Digit Order Numbers</p>
+                    <p className="mt-1 text-xs text-[#624B3B] leading-relaxed">
+                      Every order gets its own unique number for lookup and support.
+                    </p>
+                  </div>
+                  <div className="py-5 sm:px-5">
+                    <p className="text-xs font-bold text-[#231108]">Cancel Before Dispatch</p>
+                    <p className="mt-1 text-xs text-[#624B3B] leading-relaxed">
+                      Request cancellation anytime before courier handover in Orders.
+                    </p>
+                  </div>
+                  <div className="py-5 sm:px-5">
+                    <p className="text-xs font-bold text-[#231108]">2–3 Day Order Review</p>
+                    <p className="mt-1 text-xs text-[#624B3B] leading-relaxed">
+                      Handled directly by the store owner with status updates as it ships.
+                    </p>
+                  </div>
+                  <div className="py-5 sm:px-5 last:sm:pr-0">
+                    <p className="text-xs font-bold text-[#231108]">Direct Human Support</p>
+                    <p className="mt-1 text-xs text-[#624B3B] leading-relaxed">
+                      WhatsApp{' '}
+                      <a
+                        href="https://wa.me/923190147735"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#B85312] font-medium underline underline-offset-2 tabular-nums"
+                      >
+                        03190147735
+                      </a>{' '}
+                      or email anytime.
+                    </p>
+                  </div>
                 </div>
               </section>
 
@@ -613,7 +693,7 @@ function MarketplaceShell() {
                       </button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
                       <AnimatePresence mode="popLayout">
                         {filteredProducts.map((product, index) => (
                           <motion.article
@@ -635,7 +715,7 @@ function MarketplaceShell() {
                               <button
                                 type="button"
                                 onClick={() => openProductDetail(product)}
-                                className="block w-full aspect-[4/3] bg-[#EDE3D4] overflow-hidden cursor-pointer"
+                                className="block w-full h-28 sm:h-auto sm:aspect-[4/3] bg-[#EDE3D4] overflow-hidden cursor-pointer"
                               >
                                 <ProductVisual
                                   imageUrl={product.imageUrl}
@@ -646,43 +726,26 @@ function MarketplaceShell() {
                                 />
                               </button>
 
-                              <div className="p-5">
-                                <p className="text-[11px] uppercase tracking-[0.08em] text-[#624B3B]">
-                                  {product.category} · {product.originCountry}
-                                  {product.stock <= 5 && product.stock > 0 ? ' · Limited Run' : ''}
-                                </p>
-
+                              <div className="p-2.5 sm:p-5">
                                 <button
                                   type="button"
                                   onClick={() => openProductDetail(product)}
-                                  className="mt-1.5 text-left block w-full cursor-pointer"
+                                  className="text-left block w-full cursor-pointer"
                                 >
-                                  <h3 className="text-base font-bold text-[#231108] group-hover:text-[#B85312] transition-colors">
+                                  <h3 className="text-xs sm:text-base font-bold leading-snug text-[#231108] group-hover:text-[#B85312] transition-colors line-clamp-2">
                                     {product.title}
                                   </h3>
                                 </button>
-
-                                <p className="mt-1 text-xs text-[#624B3B]">
-                                  {product.vendorName} · {product.originCity}
-                                  {(product.variationCount ?? 0) > 0 && (
-                                    <span>
-                                      {' · '}
-                                      {product.variationCount}{' '}
-                                      {product.variationCount === 1 ? 'option' : 'options'}
-                                    </span>
-                                  )}
-                                </p>
                               </div>
                             </div>
 
-                            <div className="px-5 pb-5 pt-3 border-t border-[#EAE0D3] space-y-3">
-                              <div className="flex items-center justify-between gap-3">
-                                <p className="text-[15px] font-mono-data font-semibold text-[#231108]">
-                                  {(product.variationCount ?? 0) > 0 ? 'From ' : ''}
+                            <div className="px-2.5 pb-2.5 pt-2 sm:px-5 sm:pb-5 sm:pt-3 border-t border-[#EAE0D3] space-y-2 sm:space-y-3">
+                              <div className="flex items-center justify-between gap-1 sm:gap-3">
+                                <p className="text-xs sm:text-[15px] font-mono-data font-semibold text-[#231108] truncate">
                                   {formatMoneyFromUsdCents(product.priceUsdCents, currency)}
                                 </p>
-                                <p className="flex items-center gap-1 text-xs text-[#624B3B] tabular-nums">
-                                  <Star className="w-3.5 h-3.5 fill-[#B85312] text-[#B85312]" />
+                                <p className="flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs text-[#624B3B] tabular-nums shrink-0">
+                                  <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#B85312] text-[#B85312]" />
                                   <span>{product.ratingAvg.toFixed(1)}</span>
                                   <span>({product.reviewCount})</span>
                                 </p>
@@ -692,12 +755,12 @@ function MarketplaceShell() {
                                 <button
                                   type="button"
                                   disabled
-                                  className="w-full px-4 py-2.5 min-h-[42px] bg-[#EDE3D4] text-[#624B3B] text-xs font-semibold rounded-[4px] opacity-75"
+                                  className="w-full px-3 sm:px-4 py-1.5 sm:py-2.5 min-h-[34px] sm:min-h-[42px] bg-[#EDE3D4] text-[#624B3B] text-[11px] sm:text-xs font-semibold rounded-[4px] opacity-75"
                                 >
                                   Sold Out
                                 </button>
                               ) : (
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="flex flex-col sm:grid sm:grid-cols-2 gap-1.5 sm:gap-2">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -710,9 +773,9 @@ function MarketplaceShell() {
                                         setBagOpen(true);
                                       }
                                     }}
-                                    className="px-3 py-2.5 min-h-[42px] bg-[#FFFDF9] border border-[#4A2310]/40 hover:border-[#4A2310] text-[#231108] text-xs font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer"
+                                    className="px-2 sm:px-3 py-1.5 sm:py-2.5 min-h-[34px] sm:min-h-[42px] bg-[#FFFDF9] border border-[#4A2310]/40 hover:border-[#4A2310] text-[#231108] text-[11px] sm:text-xs font-semibold rounded-[4px] transition-colors whitespace-nowrap cursor-pointer"
                                   >
-                                    {(product.variationCount ?? 0) > 0 ? 'Options' : 'Add to Bag'}
+                                    Add to Bag
                                   </button>
                                   <button
                                     type="button"
@@ -723,7 +786,7 @@ function MarketplaceShell() {
                                         handleBuyNow(product, 1);
                                       }
                                     }}
-                                    className="px-3 py-2.5 min-h-[42px] bg-[#B85312] hover:bg-[#A0460E] text-white text-xs font-semibold rounded-[4px] active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer"
+                                    className="px-2 sm:px-3 py-1.5 sm:py-2.5 min-h-[34px] sm:min-h-[42px] bg-[#B85312] hover:bg-[#A0460E] text-white text-[11px] sm:text-xs font-semibold rounded-[4px] active:scale-[0.97] transition-all whitespace-nowrap cursor-pointer"
                                   >
                                     Buy Now
                                   </button>
@@ -741,6 +804,137 @@ function MarketplaceShell() {
                       Exchange rate: 1 USD = {CURRENCIES[currency].rateFromUsd} {currency}
                     </p>
                   )}
+                </div>
+              </section>
+
+              {/* 3. How Ordering Works — Editorial Process Band */}
+              <section className="bg-[#EDE3D4] border-t border-[#DFD3C3] px-5 sm:px-8 lg:px-10 py-14 sm:py-16 md:py-20">
+                <div className="max-w-7xl mx-auto space-y-10">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                    <div className="max-w-xl">
+                      <h2 className="text-2xl sm:text-3xl font-extrabold text-[#231108] tracking-[-0.02em]">
+                        How ordering works
+                      </h2>
+                      <p className="mt-2 text-sm text-[#624B3B] leading-relaxed">
+                        Every order follows a clear, straightforward path from selection to delivery
+                        — with real human review at each step.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openPolicy('shipping')}
+                      className="self-start sm:self-auto px-4 py-2.5 min-h-[40px] bg-[#FFFDF9] border border-[#4A2310]/35 hover:border-[#4A2310] text-xs font-semibold text-[#231108] rounded-[4px] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Shipping &amp; Cancellation Policy
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-6 border-t border-[#D4C5B2]">
+                    <div className="space-y-2">
+                      <p className="text-xs font-mono-data font-semibold text-[#B85312]">01</p>
+                      <h3 className="text-base font-bold text-[#231108]">Browse &amp; choose</h3>
+                      <p className="text-sm text-[#4A3527] leading-relaxed">
+                        Inspect photos, prices, ratings, and options freely — no sign-in needed
+                        until you decide to buy.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-xs font-mono-data font-semibold text-[#B85312]">02</p>
+                      <h3 className="text-base font-bold text-[#231108]">
+                        Get an 11-digit order #
+                      </h3>
+                      <p className="text-sm text-[#4A3527] leading-relaxed">
+                        Your order enters Not Placed with a unique 11-digit reference number while
+                        we confirm item availability.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-xs font-mono-data font-semibold text-[#B85312]">03</p>
+                      <h3 className="text-base font-bold text-[#231108]">
+                        Cancel before dispatch
+                      </h3>
+                      <p className="text-sm text-[#4A3527] leading-relaxed">
+                        Need a change? Send a cancellation request directly inside Orders anytime
+                        before courier handover.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-xs font-mono-data font-semibold text-[#B85312]">04</p>
+                      <h3 className="text-base font-bold text-[#231108]">Dispatch &amp; tracking</h3>
+                      <p className="text-sm text-[#4A3527] leading-relaxed">
+                        Processing takes 2–3 business days. Follow stage updates and tracking codes
+                        right inside your account.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 4. FAQ & Direct Support Band */}
+              <section className="bg-[#FFFDF9] border-t border-[#DFD3C3] px-5 sm:px-8 lg:px-10 py-14 sm:py-16 md:py-20">
+                <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
+                  <div className="lg:col-span-4 space-y-4">
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-[#231108] tracking-[-0.02em] [text-wrap:balance]">
+                      Questions before you order?
+                    </h2>
+                    <p className="text-sm text-[#624B3B] leading-relaxed">
+                      Talk directly with the store owner on WhatsApp or email — or browse our full
+                      policies for shipping, cancellations, privacy, and terms.
+                    </p>
+                    <div className="pt-2 flex flex-col gap-2.5">
+                      <a
+                        href="https://wa.me/923190147735"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center px-5 py-3 min-h-[44px] bg-[#1F7A3E] hover:bg-[#196432] text-white text-sm font-semibold rounded-[4px] transition-colors cursor-pointer"
+                      >
+                        WhatsApp 03190147735
+                      </a>
+                      <a
+                        href="mailto:ranawasif0039@gmail.com"
+                        className="inline-flex items-center justify-center px-5 py-3 min-h-[44px] bg-[#FFFDF9] border border-[#4A2310]/35 hover:border-[#4A2310] text-[#231108] text-sm font-semibold rounded-[4px] transition-colors cursor-pointer"
+                      >
+                        ranawasif0039@gmail.com
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => openPolicy('about')}
+                        className="self-start pt-1 text-xs font-semibold text-[#B85312] underline underline-offset-4 hover:text-[#8E3E0B] cursor-pointer"
+                      >
+                        Open full Help Center &amp; Policies
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-8 divide-y divide-[#EAE0D3] border-y border-[#EAE0D3]">
+                    {STORE_FAQS.slice(0, 4).map((item, idx) => {
+                      const isOpen = openHomeFaq === idx;
+                      return (
+                        <div key={item.question}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenHomeFaq(isOpen ? null : idx)}
+                            aria-expanded={isOpen}
+                            className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                          >
+                            <span className="text-sm sm:text-base font-semibold text-[#231108]">
+                              {item.question}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-[#624B3B] shrink-0 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-[#B85312]' : ''
+                              }`}
+                            />
+                          </button>
+                          {isOpen && (
+                            <p className="pb-5 pr-8 text-sm text-[#4A3527] leading-relaxed">
+                              {item.answer}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </section>
             </motion.div>
@@ -820,6 +1014,25 @@ function MarketplaceShell() {
             </motion.div>
           )}
 
+          {activeView === 'policies' && (
+            <motion.div
+              key="view-policies"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={VIEW_TRANSITION}
+            >
+              <StorePoliciesView
+                initialSection={policySection}
+                onBackToShop={() => navigateTo('shop')}
+                onOpenOrders={() => navigateTo('orders')}
+                onOpenMessages={() => navigateTo('messages')}
+                onOpenFeedback={() => navigateTo('feedback')}
+                onClearLocalData={clearLocalBrowserData}
+              />
+            </motion.div>
+          )}
+
           {activeView === 'account' && (
             <motion.div
               key="view-account"
@@ -839,65 +1052,168 @@ function MarketplaceShell() {
         </AnimatePresence>
       </main>
 
-      {/* Contact Footer — Deep Espresso Brown matching reference video */}
-      <footer className="bg-[#2E1609] text-white px-5 sm:px-8 lg:px-10 pt-10 pb-24 md:pb-12">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-8">
-          <div className="space-y-2 text-sm">
-            <h2 className="text-base font-bold text-white">Contact Zelora</h2>
-            <p className="text-[#F0DFC8]">
-              WhatsApp:{' '}
-              <a
-                href="https://wa.me/923190147735"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-4 hover:text-white transition-colors tabular-nums"
+      {/* Full 4-Column Store Footer — Deep Espresso Brown */}
+      <footer className="bg-[#2E1609] text-white px-5 sm:px-8 lg:px-10 pt-12 pb-24 md:pb-12 border-t border-[#4A2310]">
+        <div className="max-w-7xl mx-auto space-y-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => navigateTo('shop')}
+                className="inline-flex items-center gap-3 text-xl font-extrabold tracking-tight text-white cursor-pointer"
               >
-                03190147735
-              </a>
-            </p>
-            <p className="text-[#F0DFC8]">
-              Email{' '}
-              <a
-                href="mailto:ranawasif0039@gmail.com"
-                className="underline underline-offset-4 hover:text-white transition-colors"
-              >
-                ranawasif0039@gmail.com
-              </a>
-            </p>
-            <div className="pt-1 flex flex-wrap items-center gap-4 text-xs text-[#F0DFC8]">
-              <PWAInstallButton variant="footer" label="Install App" />
+                <img
+                  src="/assets/aistudio/Gemini_Generated_Image_b653f804e8da110d_b3b4c31f.jpeg"
+                  alt="Brintol logo"
+                  className="w-12 h-12 rounded-md object-cover border border-[#E8C79B]/40 shrink-0"
+                />
+                <span>Brintol</span>
+              </button>
+              <p className="text-xs sm:text-sm text-[#E8D5BC] leading-relaxed max-w-xs">
+                Curated goods and everyday essentials with unique 11-digit order numbers,
+                cancellation requests before dispatch, and direct owner support.
+              </p>
+              <div className="pt-1">
+                <PWAInstallButton variant="footer" label="Install App" />
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-xs font-bold tracking-[0.06em] text-white">Shop</h2>
+              <ul className="space-y-2 text-xs text-[#E8D5BC]">
+                {CATEGORY_TABS.map((cat) => (
+                  <li key={cat}>
+                    <button
+                      type="button"
+                      onClick={() => scrollToCatalog(cat)}
+                      className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                    >
+                      {cat === 'All' ? 'All Items' : cat}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-xs font-bold tracking-[0.06em] text-white">Customer Care</h2>
+              <ul className="space-y-2 text-xs text-[#E8D5BC]">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('orders')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Track Order
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('messages')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Messages
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('feedback')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Product Feedback
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openPolicy('faq')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    FAQ
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openPolicy('about')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    About Brintol
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-xs font-bold tracking-[0.06em] text-white">
+                Policies &amp; Contact
+              </h2>
+              <ul className="space-y-2 text-xs text-[#E8D5BC]">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openPolicy('shipping')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Shipping &amp; Delivery
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openPolicy('returns')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Returns &amp; Cancellations
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openPolicy('privacy')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Privacy Policy
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openPolicy('terms')}
+                    className="hover:text-white underline-offset-4 hover:underline transition-colors cursor-pointer"
+                  >
+                    Terms of Service
+                  </button>
+                </li>
+                <li className="pt-2 border-t border-white/10">
+                  WhatsApp:{' '}
+                  <a
+                    href="https://wa.me/923190147735"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-4 hover:text-white transition-colors tabular-nums"
+                  >
+                    03190147735
+                  </a>
+                </li>
+                <li>
+                  Email:{' '}
+                  <a
+                    href="mailto:ranawasif0039@gmail.com"
+                    className="underline underline-offset-4 hover:text-white transition-colors break-all"
+                  >
+                    ranawasif0039@gmail.com
+                  </a>
+                </li>
+              </ul>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#F0DFC8]">
-            <button
-              type="button"
-              onClick={() => navigateTo('shop')}
-              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Items
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('orders')}
-              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Track Order
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('account')}
-              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Account
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('feedback')}
-              className="hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Feedback
-            </button>
+          <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#CBB59B]">
+            <p>© 2027 Brintol. All rights reserved.</p>
+            <p>Direct support via WhatsApp (03190147735) and email.</p>
           </div>
         </div>
       </footer>
@@ -940,6 +1256,7 @@ function MarketplaceShell() {
       </nav>
 
       <OfflineIndicator />
+      <PrivacyNotice onOpenPrivacy={() => openPolicy('privacy')} />
 
       <AnimatePresence>
         {activeProduct && (
@@ -1016,6 +1333,7 @@ function MarketplaceShell() {
               }
             : undefined
         }
+        onOpenPrivacyPolicy={() => openPolicy('privacy')}
       />
 
       <SignInModal
@@ -1028,6 +1346,7 @@ function MarketplaceShell() {
           setBuyNowItem(null);
         }}
         onReady={handleAuthReady}
+        onOpenPrivacyPolicy={() => openPolicy('privacy')}
       />
     </div>
   );

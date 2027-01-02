@@ -9,9 +9,16 @@ interface SignInModalProps {
   reason?: string | null;
   onClose: () => void;
   onReady?: () => void;
+  onOpenPrivacyPolicy?: () => void;
 }
 
-export function SignInModal({ isOpen, reason, onClose, onReady }: SignInModalProps) {
+export function SignInModal({
+  isOpen,
+  reason,
+  onClose,
+  onReady,
+  onOpenPrivacyPolicy,
+}: SignInModalProps) {
   const { firebaseUser, isAccountVerified, profileLoading, authBusy, authError, signInWithGoogle } =
     useMarketplaceAuth();
 
@@ -45,7 +52,7 @@ export function SignInModal({ isOpen, reason, onClose, onReady }: SignInModalPro
           className="fixed inset-0 z-50 bg-[#231108]/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
-          aria-label="Sign in to Zelora"
+          aria-label="Sign in to Brintol"
         >
           <motion.div
             key="signin-modal-card"
@@ -56,13 +63,20 @@ export function SignInModal({ isOpen, reason, onClose, onReady }: SignInModalPro
             className="relative w-full max-w-md bg-[#FFFDF9] border border-[#DFD3C3] rounded-xl shadow-2xl overflow-hidden my-auto"
           >
             <div className="bg-[#4A2310] text-white px-5 py-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-base font-bold tracking-tight truncate">
-                  {firebaseUser ? 'Verify your account' : 'Sign in to Zelora'}
-                </p>
-                {reason && (
-                  <p className="text-xs text-[#F0DFC8] mt-0.5 truncate">{reason}</p>
-                )}
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src="/assets/aistudio/Gemini_Generated_Image_b653f804e8da110d_b3b4c31f.jpeg"
+                  alt="Brintol logo"
+                  className="w-9 h-9 rounded-md object-cover border border-[#E8C79B]/40 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-base font-bold tracking-tight truncate">
+                    {firebaseUser ? 'Verify your account' : 'Sign in to Brintol'}
+                  </p>
+                  {reason && (
+                    <p className="text-xs text-[#F0DFC8] mt-0.5 truncate">{reason}</p>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -114,6 +128,23 @@ export function SignInModal({ isOpen, reason, onClose, onReady }: SignInModalPro
                 >
                   Keep browsing without signing in
                 </button>
+
+                <p className="pt-2 border-t border-[#EAE0D3] text-[11px] text-[#624B3B] text-center leading-relaxed">
+                  Google Sign-In shares only your name and email — we never see your password or
+                  sell your data.{' '}
+                  {onOpenPrivacyPolicy && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenPrivacyPolicy();
+                      }}
+                      className="text-[#B85312] underline underline-offset-2 font-medium cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>
+                  )}
+                </p>
               </div>
             ) : profileLoading ? (
               <div className="p-8 text-center space-y-3">

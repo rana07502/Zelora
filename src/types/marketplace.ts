@@ -198,6 +198,12 @@ export interface OrderRecord {
   status: OrderStatus;
   trackingSentAt?: unknown;
   trackingSentByEmail?: string;
+  cancelRequestStatus?: 'pending' | 'approved' | 'declined';
+  cancelRequestReason?: string;
+  cancelRequestedAt?: unknown;
+  cancelResolvedAt?: unknown;
+  cancelResolvedByEmail?: string;
+  buyerHidden?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

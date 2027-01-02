@@ -209,7 +209,7 @@ export function getEmailDeliverySettings() {
   const smtpPass = smtpHost.includes('gmail.com')
     ? rawSmtpPass.replace(/\s+/g, '')
     : rawSmtpPass;
-  const smtpFrom = stripEnvQuotes(process.env.SMTP_FROM) || `Zelora <${smtpUser}>`;
+  const smtpFrom = stripEnvQuotes(process.env.SMTP_FROM) || `Brintol <${smtpUser}>`;
 
   const hasSmtp = Boolean(smtpUser && smtpPass);
   const hasResend = Boolean(resendKey);
@@ -227,7 +227,7 @@ export function getEmailDeliverySettings() {
 
   return {
     resendKey,
-    resendFrom: resendFrom || 'Zelora Verification <onboarding@resend.dev>',
+    resendFrom: resendFrom || 'Brintol Verification <onboarding@resend.dev>',
     hasCustomResendFrom,
     smtpHost,
     smtpPort: Number.isFinite(smtpPort) && smtpPort > 0 ? smtpPort : 465,
@@ -476,9 +476,9 @@ async function sendVerificationEmail(params: {
   contactNumber: string;
 }): Promise<void> {
   const { toEmail, code, contactNumber } = params;
-  const subject = `${code} is your Zelora verification code`;
+  const subject = `${code} is your Brintol verification code`;
   const textBody = [
-    'Zelora — Account Verification',
+    'Brintol — Account Verification',
     '',
     `Your 6-digit verification code is: ${code}`,
     '',
@@ -490,7 +490,7 @@ async function sendVerificationEmail(params: {
 
   const htmlBody = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#0B1020; color:#F5F3EE; padding:32px; border-radius:16px; max-width:520px; margin:0 auto;">
-      <p style="font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#6EE7B7; margin:0 0 8px;">Zelora</p>
+      <p style="font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#6EE7B7; margin:0 0 8px;">Brintol</p>
       <h1 style="font-size:22px; margin:0 0 16px; color:#F5F3EE;">Verify your account</h1>
       <p style="font-size:14px; color:#B8B5AE; line-height:1.6; margin:0 0 20px;">
         Enter the 6-digit verification code below to confirm your Gmail and contact number (${escapeHtml(contactNumber)}):

@@ -35,7 +35,7 @@ export function PWAInstallButton({
               Android & Desktop App
             </p>
             <h3 className="text-lg font-bold text-[#231108]">
-              Install Zelora on your phone or computer
+              Install Brintol on your phone or computer
             </h3>
             <p className="text-xs text-[#624B3B] leading-relaxed max-w-xl">
               Launch full-screen without browser bars, browse cached catalog items offline, and upload product photos straight from your device.
@@ -75,7 +75,7 @@ export function PWAInstallButton({
           className="fixed inset-0 z-50 bg-[#231108]/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Install Zelora App"
+          aria-label="Install Brintol App"
         >
           <div className="bg-[#FFFDF9] border border-[#DFD3C3] rounded-t-2xl sm:rounded-xl w-full max-w-md p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
@@ -84,7 +84,7 @@ export function PWAInstallButton({
                   Cross-Platform Install
                 </p>
                 <h3 className="mt-1 text-xl font-bold text-[#231108]">
-                  Install Zelora App
+                  Install Brintol App
                 </h3>
               </div>
               <button

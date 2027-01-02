@@ -35,11 +35,11 @@ export function ProductVisual({
 
   return (
     <div
-      className="w-full h-full bg-[#EDE3D4] flex flex-col items-center justify-center p-6 select-none relative overflow-hidden"
+      className="w-full h-full bg-[#EDE3D4] flex flex-col items-center justify-center p-2.5 sm:p-6 select-none relative overflow-hidden"
       role="img"
       aria-label={title}
     >
-      <div className="w-28 h-28 flex items-center justify-center text-[#4A2310]">
+      <div className="w-14 h-14 sm:w-28 sm:h-28 flex items-center justify-center text-[#4A2310]">
         {visualVariant === 'speaker' ? (
           <svg viewBox="0 0 120 120" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="2.2">
             <rect x="22" y="16" width="76" height="88" rx="10" fill="#FFFDF9" stroke="#4A2310" />
@@ -68,7 +68,7 @@ export function ProductVisual({
           </svg>
         )}
       </div>
-      <span className="mt-3 text-[11px] tracking-[0.12em] uppercase text-[#624B3B] font-medium text-center">
+      <span className="mt-1 sm:mt-3 text-[9px] sm:text-[11px] tracking-[0.1em] sm:tracking-[0.12em] uppercase text-[#624B3B] font-medium text-center truncate max-w-full">
         {category}
       </span>
     </div>
